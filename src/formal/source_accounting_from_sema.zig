@@ -722,7 +722,7 @@ fn cloneKey(allocator: std.mem.Allocator, key: accounting.SiteKey) !accounting.S
 fn lessCandidate(_: void, lhs: Candidate, rhs: Candidate) bool {
     if (lhs.range.start != rhs.range.start) return lhs.range.start < rhs.range.start;
     if (lhs.range.end != rhs.range.end) return lhs.range.end < rhs.range.end;
-    return @intFromEnum(lhs.kind) < @intFromEnum(rhs.kind);
+    return @backingInt(lhs.kind) < @backingInt(rhs.kind);
 }
 
 fn lessMatched(_: void, lhs: Matched, rhs: Matched) bool {

@@ -240,11 +240,11 @@ pub fn defineId(comptime name: []const u8) type {
         const Self = @This();
 
         pub fn fromIndex(idx: usize) Self {
-            return @enumFromInt(idx);
+            return @fromBackingInt(@intCast(idx));
         }
 
         pub fn index(self: Self) usize {
-            return @intFromEnum(self);
+            return @backingInt(self);
         }
 
         pub fn format(self: Self, comptime fmt: []const u8, options: std.fmt.FormatOptions, writer: anytype) !void {

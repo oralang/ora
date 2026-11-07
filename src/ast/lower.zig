@@ -62,7 +62,7 @@ pub fn debugDump(allocator: std.mem.Allocator, file: *const AstFile) ![]u8 {
     defer buffer.deinit(allocator);
 
     const writer = buffer.writer(allocator);
-    try writer.print("AstFile(file={d})\n", .{@intFromEnum(file.file_id)});
+    try writer.print("AstFile(file={d})\n", .{@backingInt(file.file_id)});
     for (file.root_items, 0..) |item_id, index| {
         try writer.print("  [{d}] {s}\n", .{ index, @tagName(std.meta.activeTag(file.item(item_id).*)) });
     }

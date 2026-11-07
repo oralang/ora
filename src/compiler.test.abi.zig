@@ -1189,7 +1189,7 @@ test "compiler abiDecode dynamic error fixtures expose exact error variants" {
     for (cases) |case| {
         try expected_runtime.append(testing.allocator, .{
             .name = case.name,
-            .expected_variant = @intFromEnum(case.expected),
+            .expected_variant = @backingInt(case.expected),
         });
     }
     try expectRuntimeAbiDecodeErrors(runtime_source.items, expected_runtime.items);
@@ -1197,20 +1197,20 @@ test "compiler abiDecode dynamic error fixtures expose exact error variants" {
 
 test "compiler abiDecode static error fixtures expose exact error variants" {
     const cases = [_]ExpectedDecodeError{
-        .{ .name = "err_truncated", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.truncated_buffer) },
-        .{ .name = "err_oversize", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.oversize_buffer) },
-        .{ .name = "err_bool", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.invalid_bool_value) },
-        .{ .name = "err_u8_padding", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.non_canonical_padding) },
-        .{ .name = "err_i8_padding", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.non_canonical_padding) },
-        .{ .name = "err_address", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.invalid_address) },
-        .{ .name = "err_fixed_bytes", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.invalid_fixed_bytes) },
-        .{ .name = "err_enum_range", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.enum_out_of_range) },
-        .{ .name = "err_bitfield_padding", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.non_canonical_padding) },
-        .{ .name = "err_refinement", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
-        .{ .name = "err_positive_byte", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
-        .{ .name = "err_nonzero_address", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
-        .{ .name = "err_min_boundary", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
-        .{ .name = "err_signed_refinement", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "err_truncated", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.truncated_buffer) },
+        .{ .name = "err_oversize", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.oversize_buffer) },
+        .{ .name = "err_bool", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.invalid_bool_value) },
+        .{ .name = "err_u8_padding", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.non_canonical_padding) },
+        .{ .name = "err_i8_padding", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.non_canonical_padding) },
+        .{ .name = "err_address", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.invalid_address) },
+        .{ .name = "err_fixed_bytes", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.invalid_fixed_bytes) },
+        .{ .name = "err_enum_range", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.enum_out_of_range) },
+        .{ .name = "err_bitfield_padding", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.non_canonical_padding) },
+        .{ .name = "err_refinement", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "err_positive_byte", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "err_nonzero_address", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "err_min_boundary", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "err_signed_refinement", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
     };
 
     const runtime_source =
@@ -2409,9 +2409,9 @@ test "compiler abiDecodePermissive agrees with strict on canonical bytes at comp
 
 test "compiler abiDecodePermissive runtime preserves hard error variants" {
     const cases = [_]ExpectedDecodeError{
-        .{ .name = "truncated", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.truncated_buffer) },
-        .{ .name = "length_overflow", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.length_overflow) },
-        .{ .name = "refinement", .expected_variant = @intFromEnum(abi_comptime_decoder.DecodeError.refinement_violation) },
+        .{ .name = "truncated", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.truncated_buffer) },
+        .{ .name = "length_overflow", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.length_overflow) },
+        .{ .name = "refinement", .expected_variant = @backingInt(abi_comptime_decoder.DecodeError.refinement_violation) },
     };
 
     const source =

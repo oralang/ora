@@ -76,7 +76,7 @@ fn buildRecursive(
     return .{
         .name = symbol.name,
         .detail = try documentSymbolDetail(arena, symbol),
-        .kind = @enumFromInt(semantic_index.toLspKind(symbol.kind)),
+        .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(symbol.kind))),
         .range = protocol_ranges.byteRangeToLspOrRaw(source, line_index, encoding, symbol.range),
         .selectionRange = protocol_ranges.byteRangeToLspOrRaw(source, line_index, encoding, symbol.selection_range),
         .children = children,
@@ -174,7 +174,7 @@ fn appendFlatSymbol(
 
     item.* = .{
         .name = symbol.name,
-        .kind = @enumFromInt(semantic_index.toLspKind(symbol.kind)),
+        .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(symbol.kind))),
         .location = .{
             .uri = uri,
             .range = protocol_ranges.byteRangeToLspOrRaw(source, line_index, encoding, symbol.selection_range),

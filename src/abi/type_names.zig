@@ -4,7 +4,7 @@ const builtin = @import("ora_types").builtin;
 const builtin_abi_names = blk: {
     var names: [builtin.builtin_types.len][]const u8 = undefined;
     for (builtin.builtin_types) |spec| {
-        names[@intFromEnum(spec.id)] = comptimeAbiName(spec);
+        names[@backingInt(spec.id)] = comptimeAbiName(spec);
     }
     break :blk names;
 };
@@ -25,7 +25,7 @@ fn comptimeAbiName(comptime spec: builtin.BuiltinTypeSpec) []const u8 {
 }
 
 pub fn builtinAbiName(id: builtin.BuiltinTypeId) []const u8 {
-    return builtin_abi_names[@intFromEnum(id)];
+    return builtin_abi_names[@backingInt(id)];
 }
 
 pub fn builtinSpecAbiName(spec: builtin.BuiltinTypeSpec) []const u8 {

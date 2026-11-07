@@ -83,7 +83,7 @@ fn appendOpenDocumentSymbol(
 
     try symbols.append(arena, .{
         .name = sym.name,
-        .kind = @enumFromInt(semantic_index.toLspKind(sym.kind)),
+        .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(sym.kind))),
         .location = .{
             .uri = uri,
             .range = protocol_ranges.byteRangeToLspOrRaw(source, line_index, encoding, sym.selection_range),
@@ -112,7 +112,7 @@ pub fn appendEntrySymbols(
 
         try symbols.append(arena, .{
             .name = sym.name,
-            .kind = @enumFromInt(semantic_index.toLspKind(sym.kind)),
+            .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(sym.kind))),
             .location = .{
                 .uri = uri,
                 .range = try range_converter.byteRangeToLsp(uri, sym.selection_range),

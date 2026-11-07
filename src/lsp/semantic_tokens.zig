@@ -69,7 +69,7 @@ pub const SemanticTokenModifier = enum(u5) {
     };
 
     pub fn mask(self: SemanticTokenModifier) u32 {
-        return @as(u32, 1) << @intFromEnum(self);
+        return @as(u32, 1) << @backingInt(self);
     }
 };
 
@@ -453,7 +453,7 @@ pub fn encodeTokens(allocator: Allocator, tokens: []const SemanticToken) ![]u32 
         data[base + 0] = delta_line;
         data[base + 1] = delta_char;
         data[base + 2] = token.length;
-        data[base + 3] = @intFromEnum(token.kind);
+        data[base + 3] = @backingInt(token.kind);
         data[base + 4] = token.modifiers;
         prev_line = token.line;
         prev_char = token.start_char;
