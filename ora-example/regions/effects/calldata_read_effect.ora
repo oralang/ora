@@ -27,7 +27,9 @@ contract CalldataReadEffect {
     // Calldata read in loop records read effect per iteration
     pub fn testCalldataReadInLoop(x: u256) {
         var i: u256 = 0;
-        while (i < 10) {
+        while (i < 10)
+            invariant i <= 10
+        {
             let value: u256 = x; // Read effect per iteration
             i +%= 1;
         }

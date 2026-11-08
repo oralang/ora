@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "review_status": "Reviewed census at 95336bcf9a4de35cb5f87969eed50ebda1a598e9 with H15 routing and pinned capability refusals committed. Release item 3 uses the approved performance-hold route for H01, H02 and H04: these rows are NOT RUN and claim no proof. Zero blocking release holds remain; all eight open findings and their source digests remain pinned. No timeout, UNKNOWN, inconclusive, vacuous, or degraded run is classified as verification success.",
+  "review_status": "Reviewed census at 95336bcf9a4de35cb5f87969eed50ebda1a598e9 with H15 routing and pinned capability refusals committed. Release item 3 uses the approved performance-hold route for H01, H02 and H04: these rows are NOT RUN and claim no proof. Zero blocking release holds remain; all eight open findings and their source digests remain pinned. No timeout, UNKNOWN, inconclusive, vacuous, or degraded run is classified as verification success. The four invariant-only rows (loop_basics, while_loops, memory_read_effect, calldata_read_effect) were reviewed and accepted on 2026-11-08 with six kernel-checked certificates, bringing checked loops to 15.",
   "base_commit": "95336bcf9a4de35cb5f87969eed50ebda1a598e9",
   "compiler_sha256": "f4b82d54d0b0a7fbf46f64502e27fef1c7895dbf1da346b8491fe5b5389bef1e",
   "native_sha256": "73baac3e4d8d6115fee92980092e255f18a1c7e783378e91386ec0f1aaba47da",
@@ -10225,75 +10225,59 @@
     },
     "ora-example/loops/loop_basics.ora": {
       "source": "ora-example/loops/loop_basics.ora",
-      "source_sha256": "a35633fdc2bb003c46734687ab461553da03c7bab9f5329eb12c2685701792fc",
+      "source_sha256": "a3e4e17908b7134b5ed935be75ab0c6a3baba8938cac2ab77ae7a8b513500d2e",
       "loops": [
         {
           "file": "ora-example/loops/loop_basics.ora",
           "function": "sum_range",
           "line": 4,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         },
         {
           "file": "ora-example/loops/loop_basics.ora",
           "function": "sum_while",
-          "line": 13,
+          "line": 15,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         }
       ],
-      "terminal_errors": [
-        "error: Lean userland obligation proof gate rejected the contract",
-        "error: userland verification failed (Z3: accepted, Lean obligation gate: rejected)"
-      ],
+      "terminal_errors": [],
       "smt_errors": [],
       "smt_diagnostics": [],
-      "category": "excluded",
-      "artifacts": 0,
-      "explanation": "Default verification blocks emission at these exact projection boundaries: loop_invariant_missing. Eligible rows are not counted as checked proofs.",
-      "track": "loop-projection/loop_invariant_missing"
+      "category": "accepted",
+      "artifacts": 1,
+      "explanation": "Default verification accepts ora-example/loops/loop_basics.ora with explicit counter-bound loop invariants; full Z3 verification, source accounting, and artifact authority are accepted. All 2 loop induction and nonvacuity certificates are kernel-checked. Runtime bodies and retained-check bytecode are unchanged."
     },
     "ora-example/loops/while_loops.ora": {
       "source": "ora-example/loops/while_loops.ora",
-      "source_sha256": "b4de0714b6cd7d4a66ef8469d0e90d41988d0c7943987672be9b00e633d010f6",
+      "source_sha256": "25a65f7489da6db49e5fefa12d5b9e2b1e22adc8326c69cb131ed5a2b3e51549",
       "loops": [
         {
           "file": "ora-example/loops/while_loops.ora",
           "function": "test_while_loops",
           "line": 11,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         },
         {
           "file": "ora-example/loops/while_loops.ora",
           "function": "test_while_loops",
-          "line": 17,
+          "line": 19,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         }
       ],
-      "terminal_errors": [
-        "error: Lean userland obligation proof gate rejected the contract",
-        "error: userland verification failed (Z3: accepted, Lean obligation gate: rejected)"
-      ],
+      "terminal_errors": [],
       "smt_errors": [],
       "smt_diagnostics": [],
-      "category": "excluded",
-      "artifacts": 0,
-      "explanation": "Default verification blocks emission at these exact projection boundaries: loop_invariant_missing. Eligible rows are not counted as checked proofs.",
-      "track": "loop-projection/loop_invariant_missing"
+      "category": "accepted",
+      "artifacts": 1,
+      "explanation": "Default verification accepts ora-example/loops/while_loops.ora with explicit counter-bound loop invariants; full Z3 verification, source accounting, and artifact authority are accepted. All 2 loop induction and nonvacuity certificates are kernel-checked. Runtime bodies and retained-check bytecode are unchanged."
     },
     "ora-example/math_operations.ora": {
       "source": "ora-example/math_operations.ora",
@@ -11769,29 +11753,23 @@
     },
     "ora-example/regions/effects/calldata_read_effect.ora": {
       "source": "ora-example/regions/effects/calldata_read_effect.ora",
-      "source_sha256": "e9d06498f4152c99d05c84acd2674d25b2f8912453cd1a51ad09ac0160701d2e",
+      "source_sha256": "1a84103a188ae638b14b9ffe74754be623d41bd2f8e9f4f522e327e6245f357d",
       "loops": [
         {
           "file": "ora-example/regions/effects/calldata_read_effect.ora",
           "function": "testCalldataReadInLoop",
           "line": 30,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         }
       ],
-      "terminal_errors": [
-        "error: Lean userland obligation proof gate rejected the contract",
-        "error: userland verification failed (Z3: accepted, Lean obligation gate: rejected)"
-      ],
+      "terminal_errors": [],
       "smt_errors": [],
       "smt_diagnostics": [],
-      "category": "excluded",
-      "artifacts": 0,
-      "explanation": "Default verification blocks emission at these exact projection boundaries: loop_invariant_missing. Eligible rows are not counted as checked proofs.",
-      "track": "loop-projection/loop_invariant_missing"
+      "category": "accepted",
+      "artifacts": 1,
+      "explanation": "Default verification accepts ora-example/regions/effects/calldata_read_effect.ora with explicit counter-bound loop invariants; full Z3 verification, source accounting, and artifact authority are accepted. All 1 loop induction and nonvacuity certificates are kernel-checked. Runtime bodies and retained-check bytecode are unchanged."
     },
     "ora-example/regions/effects/function_effect_summary.ora": {
       "source": "ora-example/regions/effects/function_effect_summary.ora",
@@ -11806,29 +11784,23 @@
     },
     "ora-example/regions/effects/memory_read_effect.ora": {
       "source": "ora-example/regions/effects/memory_read_effect.ora",
-      "source_sha256": "23e85de08496036d4644006baac9d62310df1a2c4ffd9b2aecd77aa69adda7fa",
+      "source_sha256": "72526a5425085ef39c0f77e4ea9133b48513f43892335864e8a8078e70180272",
       "loops": [
         {
           "file": "ora-example/regions/effects/memory_read_effect.ora",
           "function": "testMemoryReadInLoop",
           "line": 39,
           "column": 9,
-          "status": "excluded",
-          "reasons": [
-            "loop_invariant_missing"
-          ]
+          "status": "lean_certificate_required",
+          "reasons": []
         }
       ],
-      "terminal_errors": [
-        "error: Lean userland obligation proof gate rejected the contract",
-        "error: userland verification failed (Z3: accepted, Lean obligation gate: rejected)"
-      ],
+      "terminal_errors": [],
       "smt_errors": [],
       "smt_diagnostics": [],
-      "category": "excluded",
-      "artifacts": 0,
-      "explanation": "Default verification blocks emission at these exact projection boundaries: loop_invariant_missing. Eligible rows are not counted as checked proofs.",
-      "track": "loop-projection/loop_invariant_missing"
+      "category": "accepted",
+      "artifacts": 1,
+      "explanation": "Default verification accepts ora-example/regions/effects/memory_read_effect.ora with explicit counter-bound loop invariants; full Z3 verification, source accounting, and artifact authority are accepted. All 1 loop induction and nonvacuity certificates are kernel-checked. Runtime bodies and retained-check bytecode are unchanged."
     },
     "ora-example/regions/effects/memory_write_effect.ora": {
       "source": "ora-example/regions/effects/memory_write_effect.ora",

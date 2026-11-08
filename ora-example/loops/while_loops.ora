@@ -8,13 +8,17 @@ contract WhileLoopTest {
         var counter: u256 = 0;
         
         // Basic while loop
-        while (counter < 10) {
+        while (counter < 10)
+            invariant counter <= 10
+        {
             counter +%= 1;
         }
         
         // While loop with complex condition
         counter = 0;
-        while (counter < 20 && counter != 15) {
+        while (counter < 20 && counter != 15)
+            invariant counter <= 20
+        {
             counter +%= 1;
         }
     }

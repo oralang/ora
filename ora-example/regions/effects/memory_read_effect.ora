@@ -36,7 +36,9 @@ contract MemoryReadEffect {
     pub fn testMemoryReadInLoop() {
         memory var mem_value: u256 = 100;
         var i: u256 = 0;
-        while (i < 10) {
+        while (i < 10)
+            invariant i <= 10
+        {
             let value: u256 = mem_value; // Read effect per iteration
             i +%= 1;
         }
