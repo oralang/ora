@@ -308,4 +308,67 @@ example (manifest : Manifest) (env : Env) (variables : List VariableRow)
         ([.assume formula] : List DirectStorageEvent) := by
   ora_loop_prefix_checks
 
+-- Literal products in the actual wrapped carrier, with the entry and path
+-- bounds needed to prove that the next invariant is preserved.
+theorem literalLeftPreserved (i sum n : BitVec 256)
+    (hBound : n.toNat ≤ 100) (hEntry : 1 ≤ i.toNat)
+    (hPath : i.toNat ≤ n.toNat)
+    (hInvariant : sum.toNat ≤ (100 * (i - 1)).toNat) :
+    (sum + i).toNat ≤ (100 * ((i + 1) - 1)).toNat := by
+  ora_loop_close
+
+theorem literalRightPreserved (i sum n : BitVec 256)
+    (hBound : n.toNat ≤ 100) (hEntry : 1 ≤ i.toNat)
+    (hPath : i.toNat ≤ n.toNat)
+    (hInvariant : sum.toNat ≤ ((i - 1) * 100).toNat) :
+    (sum + i).toNat ≤ (((i + 1) - 1) * 100).toNat := by
+  ora_loop_close
+
+theorem literalU8Preserved (i sum n : BitVec 8)
+    (hBound : n.toNat ≤ 10) (hEntry : 1 ≤ i.toNat)
+    (hPath : i.toNat ≤ n.toNat)
+    (hInvariant : sum.toNat ≤ (10 * (i - 1)).toNat) :
+    (sum + i).toNat ≤ (10 * ((i + 1) - 1)).toNat := by
+  ora_loop_close
+
+-- These are false proof targets, independently of native solver verdicts.
+example : True := by
+  fail_if_success
+    have : (1#256).toNat ≤ (100 * (1#256 - 1)).toNat := by ora_loop_close
+  trivial
+
+set_option linter.unusedVariables false in
+example (i sum n : BitVec 256)
+    (hBound : n.toNat ≤ 100) (hEntry : 1 ≤ i.toNat)
+    (hPath : i.toNat ≤ n.toNat)
+    (hInvariant : sum.toNat ≤ (100 * (i - 1)).toNat) : True := by
+  fail_if_success
+    have : (sum + 101).toNat ≤ (100 * ((i + 1) - 1)).toNat := by ora_loop_close
+  trivial
+
+set_option linter.unusedVariables false in
+example (i sum n : BitVec 256) (hEntry : 1 ≤ i.toNat)
+    (hPath : i.toNat ≤ n.toNat)
+    (hInvariant : sum.toNat ≤ (100 * (i - 1)).toNat) : True := by
+  fail_if_success
+    have : (sum + i).toNat ≤ (100 * ((i + 1) - 1)).toNat := by ora_loop_close
+  trivial
+
+namespace LiteralContradictoryBounds
+
+private def emittedManifest : Manifest := witnessConjunction
+private def autoAssumptions : List AssumptionRow :=
+  [witnessAssumption 5, witnessAssumption 6]
+private def autoSummary : SummaryRow := WitnessTactic.autoSummary
+attribute [local ora_loop_row] emittedManifest autoAssumptions autoSummary
+
+-- A contradictory input cannot supply the complete initial-state witness.
+example : True := by
+  fail_if_success
+    have : loopSpecificationNonvacuous emittedManifest autoAssumptions autoSummary := by
+      ora_loop_witness autoSummary.supportEnv
+  trivial
+
+end LiteralContradictoryBounds
+
 end Ora.Loop

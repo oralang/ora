@@ -658,7 +658,7 @@ macro "ora_loop_linear_close" : tactic =>
       Ora.Integer.signedLt, Ora.Integer.signedLe,
       Ora.Integer.mathematicalValue, Ora.Spec.IntegerShape.isSigned,
       Ora.Spec.IntegerShape.bits, Ora.Spec.uintBits, Ora.Spec.sintBits,
-      ne_eq, BitVec.toNat_eq, BitVec.toNat_and, BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat,
+      ne_eq, BitVec.toNat_mul, BitVec.toNat_sub, BitVec.toNat_eq, BitVec.toNat_and, BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat,
       Nat.reducePow, Nat.reduceMod]
     ora_loop_bitwise_bounds
     try simp (disch := ora_loop_unsigned_bound) only [BitVec.toNat_add_of_lt, bitvec_sub_toNat_of_le,
@@ -680,6 +680,27 @@ macro "ora_loop_signed_add_safe" : tactic =>
         Int.reduceBmod]
       omega))
 
+macro "ora_loop_unsigned_literal_close" : tactic =>
+  `(tactic| first
+    | assumption
+    | rfl
+    | trivial
+    | (simp_all only [Ora.Integer.unsignedLt, Ora.Integer.unsignedLe,
+        Ora.Integer.divResult, Ora.Integer.unsignedDivTotal, Ora.Integer.zero,
+        Ora.Integer.wrappingResult, Ora.Spec.IntegerShape.isSigned,
+        Ora.Spec.IntegerShape.bits, Ora.Spec.uintBits,
+        ne_eq, BitVec.toNat_eq, BitVec.ofNat_eq_ofNat, BitVec.toNat_ofNat,
+        BitVec.toNat_udiv, BitVec.add_sub_cancel, BitVec.toNat_mul,
+        Nat.reducePow, Nat.reduceMod, Nat.reduceMul, Nat.reduceAdd,
+        Nat.reduceDiv, Nat.reduceSub, Nat.reduceEqDiff, if_false]
+       try simp (disch := ora_loop_unsigned_bound) only [BitVec.toNat_add_of_lt,
+         bitvec_sub_toNat_of_le, BitVec.toNat_ofNat,
+         Nat.reducePow, Nat.reduceMod, Nat.mod_eq_of_lt] at *
+       try simp (disch := ora_loop_unsigned_bound) only [BitVec.toNat_add_of_lt,
+         bitvec_sub_toNat_of_le, BitVec.toNat_ofNat,
+         Nat.reducePow, Nat.reduceMod, Nat.mod_eq_of_lt] at *
+       omega))
+
 macro "ora_loop_close" : tactic =>
   `(tactic| first
     | assumption
@@ -695,6 +716,7 @@ macro "ora_loop_close" : tactic =>
            BitVec.toInt_ofNat, Int.Nat.cast_ofNat_Int, Nat.reducePow,
            Int.reduceBmod]
          omega)
+    | ora_loop_unsigned_literal_close
     | (simp_all only [Ora.Integer.unsignedLt, Ora.Integer.unsignedLe,
          Ora.Integer.signedLt, Ora.Integer.signedLe,
          Ora.Integer.mathematicalValue, Ora.Integer.wrappingResult,
@@ -999,7 +1021,13 @@ macro tk:"ora_loop_prove_base" : tactic => do
         Ora.Integer.mathematicalValue, Ora.Spec.IntegerShape.bits,
         Ora.Spec.uintBits, Ora.Spec.sintBits,
         if_pos, if_false, dif_pos, dif_neg, Bool.false_eq_true]
+    all_goals ora_loop_split_header_facts hHeaderFacts
+    all_goals try ora_loop_formula_context_reduce at hHeaderFacts
+    all_goals try ora_loop_value_reduce at hHeaderFacts
     all_goals try ora_loop_apply_context
+    all_goals try ora_loop_normalize at *
+    all_goals try simp only [BitVec.toNat_mul, BitVec.toNat_sub, BitVec.toNat_ofNat,
+      Nat.reducePow, Nat.reduceMod, Nat.reduceMul, Nat.reduceAdd, Nat.reduceSub]
     all_goals first
       | assumption
       | exact Nat.zero_le _
@@ -1622,7 +1650,9 @@ macro tk:"ora_loop_auto_direct_storage" : tactic => do
     ora_loop_auto_direct_storage_from $hScalar
   })
 
-elab _tk:"ora_loop_auto" : tactic => do
+-- Stop at the first failed proof goal; elaborator recovery can otherwise
+-- exhaust the shared heartbeat budget while visiting remaining goals.
+elab _tk:"ora_loop_auto" : tactic => withoutRecover do
   let goal ← getMainGoal
   let target ← whnf (← goal.getType)
   if containsConstant target
