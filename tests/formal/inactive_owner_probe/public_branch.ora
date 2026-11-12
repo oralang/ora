@@ -1,0 +1,8 @@
+contract C {
+    pub fn helper(x: u256) -> u256 { if (x == 0) { return 1; } return x; }
+    pub fn count() -> u256 {
+        var i: u256 = 0;
+        while (i < 3) invariant i <= 3 { i = i + 1; }
+        return i;
+    }
+}

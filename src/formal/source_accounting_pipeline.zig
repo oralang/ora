@@ -53,6 +53,11 @@ pub fn run(
     );
     defer package.deinit();
 
+    // Authenticate inactive identities before using them to separate Base-only
+    // report owners from actual runtime accounting activations.
+    var inactive_arena = std.heap.ArenaAllocator.init(allocator);
+    defer inactive_arena.deinit();
+    const inactive_roots = try collectInactiveFoldRoots(inactive_arena.allocator(), &package, formal.runtime_owner_bindings, prepared);
     var active_runtime_owners: std.ArrayList(obligation_from_mlir.RuntimeOwnerBinding) = .empty;
     defer active_runtime_owners.deinit(allocator);
     for (formal.runtime_owner_bindings) |owner| {
@@ -65,6 +70,10 @@ pub fn run(
         if (prepared) |identity| {
             const symbol = owner.symbol orelse return error.RuntimeSourceAccountingOwnerMissingSymbol;
             if (!containsString(identity.runtime_function_names, symbol)) continue;
+            const inactive = if (identity.inactive_runtime_owners) |rows| for (rows) |row| {
+                if (row.source_op_id == owner.source_op_id) break true;
+            } else false else false;
+            if (inactive) continue;
         }
         try active_runtime_owners.append(allocator, owner);
     }
@@ -77,9 +86,6 @@ pub fn run(
     );
     defer runtime.deinit();
 
-    var inactive_arena = std.heap.ArenaAllocator.init(allocator);
-    defer inactive_arena.deinit();
-    const inactive_roots = try collectInactiveFoldRoots(inactive_arena.allocator(), &package, formal.runtime_owner_bindings, prepared);
     var comptime_result = try from_comptime.collectPackageFoldExpansionsForRoots(
         allocator,
         &package,

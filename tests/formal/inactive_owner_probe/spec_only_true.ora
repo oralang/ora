@@ -1,0 +1,7 @@
+contract SpecOnly {
+    ghost fn helper(x: u256) -> bool { return x == 0; }
+    pub fn run(x: u256) -> u256
+        requires x == 0
+        ensures helper(x)
+    { return x; }
+}

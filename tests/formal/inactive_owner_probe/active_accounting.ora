@@ -1,0 +1,6 @@
+contract C {
+ storage var n: u256;
+ pub fn callee() -> u256 requires n > 0 { return n; }
+ fn inactive() -> u256 { return callee(); }
+ pub fn run() -> u256 { return 1; }
+}

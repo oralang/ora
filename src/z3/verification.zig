@@ -778,10 +778,9 @@ pub const VerificationPass = struct {
                     }
                 }
 
-                if (std.mem.eql(u8, op_name, "func.func") and !self.current_function_verify_enabled) {
-                    // Skip traversing function bodies that are not externally reachable
-                    // entrypoints (e.g. private/internal helpers).
-                } else if (std.mem.eql(u8, op_name, "scf.if")) {
+                // Inactive owners retain annotation/state extraction for Base
+                // consistency only; query preparation still excludes body proofs.
+                if (std.mem.eql(u8, op_name, "scf.if")) {
                     try self.walkScfIfRegions(current_op);
                 } else if (std.mem.eql(u8, op_name, "ora.conditional_return")) {
                     try self.walkConditionalReturnRegions(current_op);
@@ -5265,9 +5264,7 @@ pub const VerificationPass = struct {
         defer function_names.deinit(self.allocator);
 
         for (function_names.items) |fn_name| {
-            if (self.encoder.function_ops.get(fn_name)) |func_op| {
-                if (!self.shouldVerifyFunctionOp(func_op)) continue;
-            }
+            const base_only = if (self.encoder.function_ops.get(fn_name)) |func_op| !self.shouldVerifyFunctionOp(func_op) else false;
             const annotations = by_function.get(fn_name).?.items;
             if (annotations.len == 0 and global_contract_invariants.items.len == 0) continue;
             self.phaseLog("buildPreparedQueries function {s} annotations={d}", .{ fn_name, annotations.len });
@@ -5334,7 +5331,7 @@ pub const VerificationPass = struct {
             const base_hash = std.hash.Wyhash.hash(0, base_smtlib);
             const base_tag = try formatQueryTag(self.allocator, base_constraints.items.len, base_hash);
             defer self.allocator.free(base_tag);
-            const base_log_prefix = try std.fmt.allocPrint(self.allocator, "{s} [base]{s}", .{ fn_name, base_tag });
+            const base_log_prefix = try std.fmt.allocPrint(self.allocator, "{s} [base]{s}{s}", .{ fn_name, base_tag, if (base_only) " (vacuity-only; body not verified)" else "" });
             try appendPreparedQueryUnique(&queries, self.allocator, .{
                 .kind = .Base,
                 .lifecycle_dependency = if (lifecycle_entry) |entry| entry.dependency else null,
@@ -5353,6 +5350,7 @@ pub const VerificationPass = struct {
                 .log_prefix = base_log_prefix,
             });
 
+            if (base_only) continue;
             var previous_imported_callee_obligations = ManagedArrayList(EncodedAnnotation).init(self.allocator);
             defer previous_imported_callee_obligations.deinit();
             var previous_imported_callee_ensures = ManagedArrayList(EncodedAnnotation).init(self.allocator);

@@ -1,0 +1,4 @@
+contract C {
+ fn plusOne(x: u8) -> u8 { return x + 1; }
+ pub fn run() -> u8 { return plusOne(1); }
+}

@@ -36,6 +36,107 @@ const renderOraMlirForSource = test_helpers.renderOraMlirForSource;
 // they never trust an independently installed binary by pathname.
 const ORA_BINARY_REL = compiler_test_preflight.ora_binary_path;
 
+test "inactive private functions retain specification-only helper obligations" {
+    for ([_]bool{ true, false }) |valid| {
+        const path = if (valid) "tests/formal/inactive_owner_probe/spec_only_true.ora" else "tests/formal/inactive_owner_probe/spec_only_false.ora";
+        const source = try readFileAllocForTest(testing.allocator, path);
+        defer testing.allocator.free(source);
+        var compilation = try compileText(source);
+        defer compilation.deinit();
+        const hir = try compilation.db.lowerToHir(compilation.root_module_id);
+        try testing.expect(hir.diagnostics.isEmpty());
+        var pass = try z3_verification.VerificationPass.init(testing.allocator);
+        defer pass.deinit();
+        var checked = try pass.runVerificationPass(hir.module.raw_module);
+        defer checked.deinit();
+        try testing.expectEqual(valid, checked.success);
+    }
+}
+
+test "inactive private functions isolate assumptions across repeated verification" {
+    const source = try readFileAllocForTest(testing.allocator, "tests/formal/inactive_owner_probe/repeat_pass.ora");
+    defer testing.allocator.free(source);
+    var compilation = try compileText(source);
+    defer compilation.deinit();
+    const hir = try compilation.db.lowerToHir(compilation.root_module_id);
+    try testing.expect(hir.diagnostics.isEmpty());
+    var pass = try z3_verification.VerificationPass.init(testing.allocator);
+    defer pass.deinit();
+    var first = try pass.collectPreparedQueryManifest(hir.module.raw_module);
+    defer first.deinit();
+    try testing.expectEqual(@as(usize, 1), first.inactive_runtime_owners.?.len);
+    try testing.expectEqualStrings("module/contract:C/function:helper", first.inactive_runtime_owners.?[0].owner_key);
+    var helper_bases: usize = 0;
+    for (first.rows) |row| if (std.mem.eql(u8, row.function_name, "helper")) {
+        try testing.expectEqual(z3_verification.QueryKind.Base, row.kind);
+        helper_bases += 1;
+    };
+    try testing.expectEqual(@as(usize, 1), helper_bases);
+    for (0..3) |_| {
+        var checked = try pass.runVerificationPass(hir.module.raw_module);
+        defer checked.deinit();
+        try testing.expect(checked.success);
+        var repeated = try pass.collectPreparedQueryManifest(hir.module.raw_module);
+        defer repeated.deinit();
+        try testing.expectEqual(first.rows.len, repeated.rows.len);
+        try testing.expectEqualDeep(first.inactive_runtime_owners, repeated.inactive_runtime_owners);
+        for (first.rows, repeated.rows) |before, after| {
+            try testing.expectEqualStrings(before.function_name, after.function_name);
+            try testing.expectEqual(before.kind, after.kind);
+            try testing.expectEqual(before.smtlib_hash, after.smtlib_hash);
+        }
+    }
+}
+
+test "inactive private functions reject unsupported assumptions by name" {
+    const h = createContext();
+    defer destroyContext(h);
+    mlir.oraContextSetAllowUnregisteredDialects(h.ctx, true);
+    const text = try readFileAllocForTest(testing.allocator, "tests/formal/inactive_owner_probe/unsupported_inactive.mlir");
+    defer testing.allocator.free(text);
+    const module = try parseModule(h.ctx, text);
+    defer mlir.oraModuleDestroy(module);
+    var pass = try z3_verification.VerificationPass.init(testing.allocator);
+    defer pass.deinit();
+    try testing.expectError(error.UnsupportedOperation, pass.collectPreparedQueryManifest(module));
+}
+
+test "inactive private functions retain owner identities and only schedule annotated bases" {
+    for ([_][]const u8{ "ghost_branch", "ghost_requires_branch", "ghost_no_branch", "folded_helper", "contradictory_inactive" }) |name| {
+        const path = try std.fmt.allocPrint(testing.allocator, "tests/formal/inactive_owner_probe/{s}.ora", .{name});
+        defer testing.allocator.free(path);
+        const source = try readFileAllocForTest(testing.allocator, path);
+        defer testing.allocator.free(source);
+        var compilation = try compileText(source);
+        defer compilation.deinit();
+        const hir = try compilation.db.lowerToHir(compilation.root_module_id);
+        var formal = try obligation_from_mlir.collect(testing.allocator, hir.module.raw_module, .{});
+        defer formal.deinit();
+        var pass = try z3_verification.VerificationPass.init(testing.allocator);
+        defer pass.deinit();
+        var manifest = try pass.collectPreparedQueryManifest(hir.module.raw_module);
+        defer manifest.deinit();
+        try testing.expectEqual(@as(usize, 1), manifest.inactive_runtime_owners.?.len);
+        const inactive = manifest.inactive_runtime_owners.?[0];
+        const expected_name = if (std.mem.eql(u8, name, "folded_helper")) "plusOne" else "helper";
+        var identity_matches: usize = 0;
+        for (formal.runtime_owner_bindings) |owner| if (owner.source_op_id == inactive.source_op_id) {
+            try testing.expectEqualStrings(owner.module_path, inactive.module_path);
+            try testing.expectEqualStrings(owner.owner_key, inactive.owner_key);
+            try testing.expectEqualStrings(expected_name, owner.symbol.?);
+            identity_matches += 1;
+        };
+        try testing.expectEqual(@as(usize, 1), identity_matches);
+        var base_count: usize = 0;
+        for (manifest.rows) |row| if (std.mem.eql(u8, row.function_name, expected_name)) {
+            try testing.expectEqual(z3_verification.QueryKind.Base, row.kind);
+            base_count += 1;
+        };
+        const expected_bases: usize = if (std.mem.eql(u8, name, "ghost_no_branch")) 0 else 1;
+        try testing.expectEqual(expected_bases, base_count);
+    }
+}
+
 test "v1 closure empty automatic target lists retain the actual artifact decision" {
     const allocator = testing.allocator;
     var tmp = testing.tmpDir(.{});
