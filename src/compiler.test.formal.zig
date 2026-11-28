@@ -13534,7 +13534,7 @@ test "refinement header satisfied requires do not erase input checks" {
     defer result.deinit();
     try testing.expect(result.success);
     try testing.expectEqual(@as(usize, 0), result.proven_guard_ids.count());
-    compiler.refinement_guards.cleanupRefinementGuardsWithOptions(
+    try compiler.refinement_guards.cleanupRefinementGuardsWithOptions(
         testing.allocator,
         hir.context,
         hir.module.raw_module,

@@ -232,8 +232,8 @@ pub const LoweringResult = struct {
         self: *LoweringResult,
         allocator: std.mem.Allocator,
         proven_guard_ids: *const std.StringHashMap(void),
-    ) void {
-        refinement_guards.cleanupRefinementGuards(allocator, self.context, self.module.raw_module, proven_guard_ids);
+    ) !void {
+        try refinement_guards.cleanupRefinementGuards(allocator, self.context, self.module.raw_module, proven_guard_ids);
     }
 };
 
