@@ -48,15 +48,22 @@ def parseInt? (s : String) : Option Int :=
 
 def intArgs : List RefinementArg → List String
   | [] => [] | .integer s :: r => s :: intArgs r | .typeMarker :: r => intArgs r
-/-- parsed (min?, max?) bounds (mirrors refinement_semantics.bounds). -/
-def refBounds (name : Name) (args : List RefinementArg) : Option (Option Int × Option Int) :=
+/-- Follow nested refinements to the actual integer carrier, exactly as `bounds()`. -/
+def unsignedRefinementBase : Ty → Bool
+  | .refinement _ base _ => unsignedRefinementBase base
+  | .prim (.int (.uint _)) => true
+  | _ => false
+
+/-- parsed (min?, max?) bounds (mirrors refinement_semantics.bounds).
+    In particular, signed/non-integer NonZero has no interval representation. -/
+def refBounds (base : Ty) (name : Name) (args : List RefinementArg) : Option (Option Int × Option Int) :=
   match RefinementName.ofString? name, intArgs args with
   | some .minValue, s :: _ => (parseInt? s).map fun n => (some n, none)
   | some .maxValue, s :: _ => (parseInt? s).map fun n => (none, some n)
   | some .inRange, lo :: hi :: _ => match parseInt? lo, parseInt? hi with
       | some l, some h => some (some l, some h) | _, _ => none
   | some .basisPoints, _ => some (some 0, some 10000)
-  | some .nonZero, _ => some (some 1, none)
+  | some .nonZero, _ => if unsignedRefinementBase base then some (some 1, none) else none
   | _, _ => none
 def isNZA (name : Name) : Bool := RefinementName.ofString? name == some .nonZeroAddress
 def refArgEq : RefinementArg → RefinementArg → Bool
@@ -72,17 +79,51 @@ def boundOk (em am : Option Int) (isMin : Bool) : Bool :=
 def errorMem (e : Ty) (es : List Ty) : Bool := es.any (Ty.beq e)
 def errorSubsetB (sub sup : List Ty) : Bool := sub.all (errorMem · sup)
 
-/-- the refinement subtyping condition (bounds / NZA / semantic-eq), name+args only. -/
-def refCond (ne : Name) (ae : List RefinementArg) (na : Name) (aa : List RefinementArg) : Bool :=
+/-- Zero lies strictly outside the interval; neither endpoint invents a lower bound. -/
+def zeroOutside (lo hi : Option Int) : Bool :=
+  lo.any (fun n => decide (0 < n)) || hi.any (fun n => decide (n < 0))
+
+/-- NonZero needs its own rule when it has no unsigned interval representation. -/
+def nonIntervalNonZero (base : Ty) (name : Name) : Bool :=
+  RefinementName.ofString? name == some .nonZero && !unsignedRefinementBase base
+
+/-- Refinement subtyping, including signed NonZero's disjoint-from-zero rule.
+    The unsigned interval rule is equivalent on source-valid unsigned bounds
+    (negative bounds are rejected by validateRefinementGenericBounds). On malformed
+    raw unsigned types this structural model remains an under-approximation:
+    MaxValue<u8,-1> does not acquire the impossible min=1 interval via NonZero. -/
+def refCond (base : Ty) (ne : Name) (ae : List RefinementArg)
+    (na : Name) (aa : List RefinementArg) : Bool :=
   if isNZA ne then isNZA na
   else if (ne == na && refArgsEq ae aa) then true
-  else match refBounds ne ae, refBounds na aa with
+  else if nonIntervalNonZero base ne then
+    match refBounds base na aa with
+    | some (lo, hi) => zeroOutside lo hi
+    | none => false
+  else match refBounds base ne ae, refBounds base na aa with
        | some (emin, emax), some (amin, amax) => boundOk emin amin true && boundOk emax amax false
        | _, _ => false
 
+/-- On source-valid unsigned bounds the existing min=1 test is exactly nonzero.
+    The premise is enforced by validateRefinementGenericBounds, not by assuming
+    that a signed NonZero value is positive. -/
+theorem unsigned_zeroOutside_eq_min_one (lo hi : Option Int)
+    (hhi : ∀ n, hi = some n → 0 ≤ n) :
+    zeroOutside lo hi = true ↔ boundOk (some 1) lo true = true := by
+  constructor <;> intro h
+  all_goals cases lo <;> cases hi <;> simp_all [zeroOutside, Option.any, boundOk] <;> omega
+
+theorem signed_nonzero_bounds (w : SIntWidth) (args : List RefinementArg) :
+    refBounds (.prim (.int (.sint w))) "NonZero" args = none := by
+  simp [refBounds, show RefinementName.ofString? "NonZero" = some .nonZero from by decide, unsignedRefinementBase]
+
+theorem unsigned_nonzero_bounds (w : UIntWidth) (args : List RefinementArg) :
+    refBounds (.prim (.int (.uint w))) "NonZero" args = some (some 1, none) := by
+  simp [refBounds, show RefinementName.ofString? "NonZero" = some .nonZero from by decide, unsignedRefinementBase]
+
 mutual
 def Ty.assignable : Ty → Ty → Bool
-  | .refinement ne be ae, .refinement na ba aa => Ty.beq be ba && refCond ne ae na aa
+  | .refinement ne be ae, .refinement na ba aa => Ty.beq be ba && refCond be ne ae na aa
   | .errorUnion pe ee, .errorUnion pa ea => Ty.assignable pe pa && errorSubsetB ea ee
   | .prim (.int e), .prim (.int a) => e.assignable a
   | .prim .bool, .prim .bool => true
@@ -141,7 +182,7 @@ end
       = (Ty.assignable pe pa && errorSubsetB ea ee) := rfl
 @[simp] theorem asg_refine (ne be ae na ba aa) :
     Ty.assignable (.refinement ne be ae) (.refinement na ba aa)
-      = (Ty.beq be ba && refCond ne ae na aa) := rfl
+      = (Ty.beq be ba && refCond be ne ae na aa) := rfl
 @[simp] theorem asg_struct (n m) : Ty.assignable (.struct_ n) (.struct_ m) = (n == m) := rfl
 @[simp] theorem asg_enum (n m) : Ty.assignable (.enum_ n) (.enum_ m) = (n == m) := rfl
 @[simp] theorem asg_bitfield (n m) : Ty.assignable (.bitfield n) (.bitfield m) = (n == m) := rfl
@@ -162,6 +203,27 @@ end
 @[simp] theorem asgFields_cons (x xs y ys) :
     assignableFields (x::xs) (y::ys)
       = (x.1 == y.1 && Ty.assignable x.2 y.2 && assignableFields xs ys) := rfl
+
+/-- A negative signed NonZero is not evidence of a positive minimum. -/
+theorem signed_nonzero_not_min_one :
+    Ty.assignable (.refinement "MinValue" (.prim i8) [.integer "1"])
+      (.refinement "NonZero" (.prim i8) [.typeMarker]) = false := by decide
+
+theorem signed_min_one_nonzero :
+    Ty.assignable (.refinement "NonZero" (.prim i8) [.typeMarker])
+      (.refinement "MinValue" (.prim i8) [.integer "1"]) = true := by decide
+
+theorem signed_max_minus_one_nonzero :
+    Ty.assignable (.refinement "NonZero" (.prim i8) [.typeMarker])
+      (.refinement "MaxValue" (.prim i8) [.integer "-1"]) = true := by decide
+
+theorem signed_nonzero_not_max_minus_one :
+    Ty.assignable (.refinement "MaxValue" (.prim i8) [.integer "-1"])
+      (.refinement "NonZero" (.prim i8) [.typeMarker]) = false := by decide
+
+theorem signed_max_zero_not_nonzero :
+    Ty.assignable (.refinement "NonZero" (.prim i8) [.typeMarker])
+      (.refinement "MaxValue" (.prim i8) [.integer "0"]) = false := by decide
 
 /-! ## Internal assignability (adds the `never` ⊥ rules) -/
 

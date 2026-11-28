@@ -31,6 +31,9 @@ structure RefinementInfo where
   compileTimeOnly : Bool
   hasNativeMlirType : Bool
   pathForm : Bool
+  /-- Registry capability, not a promise for every carrier. NonZero exposes bounds
+      only for unsigned integer bases; `refBounds` owns the base-dependent rule.
+      This flag stays identical to the compiler registry and its sync snapshot. -/
   boundsBacked : Bool
   deriving Repr, DecidableEq
 
@@ -118,6 +121,8 @@ abbrev HasNativeMlirType (r : RefinementName) : Prop :=
 abbrev IsPathForm (r : RefinementName) : Prop :=
   ((RefinementName.info r).pathForm) = true
 
+/-- Registry-level capability only. For an actual type, use base-dependent
+    `refBounds`; in particular this does not give signed NonZero a lower bound. -/
 abbrev BoundsBacked (r : RefinementName) : Prop :=
   ((RefinementName.info r).boundsBacked) = true
 
@@ -130,6 +135,7 @@ theorem exact_is_compile_time_only :
 theorem nonZeroAddress_is_path_form :
     IsPathForm .nonZeroAddress := rfl
 
+/-- NonZero has an unsigned bounds-backed representation, not a signed one. -/
 theorem nonZero_is_bounds_backed :
     BoundsBacked .nonZero := rfl
 

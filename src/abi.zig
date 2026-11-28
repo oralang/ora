@@ -1756,6 +1756,7 @@ const CompilerAbiGenerator = struct {
                     ui_hints.widget = "address";
                 },
                 .non_zero => {
+                    // Inequality, including negative signed values; never a minimum predicate.
                     const next_predicate = try self.buildNonZeroPredicate();
                     self.allocator.free(predicate_json);
                     predicate_json = next_predicate;

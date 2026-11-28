@@ -227,3 +227,11 @@ fn parseRejectionReason(text: []const u8) !runner.VerifiedRejectionReason {
 fn rejectionReasonName(reason: ?runner.VerifiedRejectionReason) []const u8 {
     return if (reason) |value| @tagName(value) else "-";
 }
+
+test "NonZero signed identity executes identically in verified and unchecked builds" {
+    const source = types.CONFORMANCE_DIR_REL ++ "/regressions/nonzero_signed_identity.ora";
+    const spec = types.CONFORMANCE_DIR_REL ++ "/regressions/nonzero_signed_identity.spec.toml";
+    try testing.expectEqual(runner.VerifiedBuildClass.same_bytecode, (try runner.classifyVerifiedBuild(testing.allocator, source, spec)).class);
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
+}

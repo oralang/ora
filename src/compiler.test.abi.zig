@@ -8067,3 +8067,24 @@ test "compiler emits ABI attrs for slice of struct containing bitfield" {
     try testing.expect(std.mem.containsAtLeast(u8, rendered, 1, "ora.abi_params"));
     try testing.expect(std.mem.containsAtLeast(u8, rendered, 1, "\"(uint256,uint8,uint256)[]\""));
 }
+
+test "compiler abi NonZero signed predicate is inequality and carries no positive bound" {
+    var compilation = try compileText("contract C { pub fn identity(x: NonZero<i8>) -> NonZero<i8> { return x; } }");
+    defer compilation.deinit();
+    var contract_abi = try ora_root.abi.generateCompilerAbi(testing.allocator, &compilation);
+    defer contract_abi.deinit();
+    const callable = contract_abi.callables[0];
+    const input = contract_abi.findType(callable.inputs[0].type_id) orelse return error.TestUnexpectedResult;
+    const output = contract_abi.findType(callable.outputs[0].type_id) orelse return error.TestUnexpectedResult;
+    for ([_]*const ora_root.abi.AbiTypeNode{ input, output }) |node| {
+        try testing.expectEqualStrings("{\"kind\":\"nonZero\"}", node.predicate_json.?);
+        try testing.expectEqualStrings("int8", node.wire_type.?);
+        try testing.expect(node.ui_min == null and node.ui_max == null);
+    }
+    const hir = try compilation.db.lowerToHir(compilation.root_module_id);
+    const rendered = try hir.renderText(testing.allocator);
+    defer testing.allocator.free(rendered);
+    try testing.expect(std.mem.indexOf(u8, rendered, "arith.cmpi ne") != null);
+    try testing.expect(std.mem.indexOf(u8, rendered, "min:s:") == null);
+    try testing.expect(std.mem.indexOf(u8, rendered, "param:x:min:1") == null);
+}

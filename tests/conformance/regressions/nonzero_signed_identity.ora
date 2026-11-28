@@ -1,0 +1,4 @@
+contract NonZeroIdentity {
+    pub fn identity(x: NonZero<i8>) -> NonZero<i8> { return x; }
+    pub fn unsigned_identity(x: NonZero<u8>) -> NonZero<u8> { return x; }
+}

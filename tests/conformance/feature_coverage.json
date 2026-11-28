@@ -1047,7 +1047,8 @@
       "area": "refinements",
       "behavior": "Refinement conversions enforce bounds across locals, aggregates, storage, calls, and returns",
       "specs": [
-        "tests/conformance/refinement_conversions.spec.toml"
+        "tests/conformance/refinement_conversions.spec.toml",
+        "tests/conformance/verified_build.zig#NonZero signed identity executes identically in verified and unchecked builds"
       ]
     }
   ]

@@ -58,6 +58,9 @@ def ir1020 : Ty := .refinement "InRange" u256Ty [.integer "10", .integer "20"]
 def ir1218 : Ty := .refinement "InRange" u256Ty [.integer "12", .integer "18"]
 def ir525 : Ty := .refinement "InRange" u256Ty [.integer "5", .integer "25"]
 def nonZeroTy : Ty := .refinement "NonZero" u256Ty [.typeMarker]
+def nonZeroI8 : Ty := .refinement "NonZero" i8Ty [.typeMarker]
+def minOneI8 : Ty := .refinement "MinValue" i8Ty [.integer "1"]
+def maxMinusOneI8 : Ty := .refinement "MaxValue" i8Ty [.integer "-1"]
 def basisPointsTy : Ty := .refinement "BasisPoints" u256Ty [.typeMarker]
 def nzaTy : Ty := .refinement "NonZeroAddress" addressTy [.typeMarker]
 def exactFive : Ty := .refinement "Exact" u256Ty [.integer "5"]
@@ -222,6 +225,24 @@ def assignableCases : List TypeRelationCase :=
     { label := "nonzero_self",
       lhsName := "NonZero<u256>", rhsName := "NonZero<u256>",
       lhs := nonZeroTy, rhs := nonZeroTy },
+    { label := "signed_nonzero_not_min_one",
+      lhsName := "MinValue<i8,1>", rhsName := "NonZero<i8>",
+      lhs := minOneI8, rhs := nonZeroI8 },
+    { label := "signed_min_one_nonzero",
+      lhsName := "NonZero<i8>", rhsName := "MinValue<i8,1>",
+      lhs := nonZeroI8, rhs := minOneI8 },
+    { label := "signed_max_minus_one_nonzero",
+      lhsName := "NonZero<i8>", rhsName := "MaxValue<i8,-1>",
+      lhs := nonZeroI8, rhs := maxMinusOneI8 },
+    { label := "signed_nonzero_not_max_minus_one",
+      lhsName := "MaxValue<i8,-1>", rhsName := "NonZero<i8>",
+      lhs := maxMinusOneI8, rhs := nonZeroI8 },
+    { label := "unsigned_nonzero_min_one",
+      lhsName := "MinValue<u256,1>", rhsName := "NonZero<u256>",
+      lhs := minOne, rhs := nonZeroTy },
+    { label := "unsigned_min_one_nonzero",
+      lhsName := "NonZero<u256>", rhsName := "MinValue<u256,1>",
+      lhs := nonZeroTy, rhs := minOne },
     { label := "basispoints_self",
       lhsName := "BasisPoints<u256>", rhsName := "BasisPoints<u256>",
       lhs := basisPointsTy, rhs := basisPointsTy },

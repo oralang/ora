@@ -1,0 +1,21 @@
+// INPUT: tests/conformance/regressions/nonzero_signed_identity.ora
+// Signed NonZero has no positive ABI bound; its retained check is value != 0.
+// CHECK-LABEL: func.func @identity(
+// CHECK-SAME: ora.abi_param_refinements = [""]
+// CHECK: [[ONE:%[a-zA-Z0-9_]+]] = sir.const 1 : !sir.u256
+// CHECK: [[ZERO:%[a-zA-Z0-9_]+]] = sir.const 0 : !sir.u256
+// CHECK: [[MASK:%[a-zA-Z0-9_]+]] = sir.const 255 : !sir.u256
+// CHECK: [[VALUE:%[a-zA-Z0-9_]+]] = sir.and %arg0 : !sir.u256, [[MASK]]
+// CHECK: [[ISZERO:%[a-zA-Z0-9_]+]] = sir.eq [[VALUE]] : !sir.u256, [[ZERO]]
+// CHECK: [[NONZERO:%[a-zA-Z0-9_]+]] = sir.xor [[ISZERO]] : !sir.u256, [[ONE]]
+// CHECK: sir.cond_br
+// CHECK: sir.revert
+// CHECK: sir.signextend [[ZERO]] : !sir.u256, [[VALUE]]
+// CHECK: sir.return
+// Unsigned NonZero may retain the equivalent minimum-one ABI bound.
+// CHECK-LABEL: func.func @unsigned_identity(
+// CHECK-SAME: ora.abi_param_refinements = ["min:u:0:0:0:1"]
+// CHECK: sir.eq
+// CHECK: sir.cond_br
+// CHECK: sir.revert
+// CHECK: sir.return

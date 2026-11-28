@@ -783,6 +783,9 @@ pub fn mixin(FunctionLowerer: type, Lowerer: type) type {
             if (refinements.kindForName(refinement.name) == .non_zero_address) {
                 return try @This().runtimeCheckNonZeroAddressKey(self, name);
             }
+            // A signed/non-integer NonZero check establishes no lower bound.
+            if (refinements.kindForName(refinement.name) == .non_zero and
+                (try @This().semaIntegerTypeIsSigned(self, refinement.base_type.*) orelse return null)) return null;
             const bounds = refinements.bounds(refinement) orelse return null;
             if (bounds.min_text) |min_text| {
                 if (bounds.max_text) |max_text| {
