@@ -124,9 +124,9 @@ def compiler_command(compiler_path, emit_mode, file_path, extra_args=None):
     if emit_mode == "build":
         return [compiler_path, *extra_args, str(file_path)]
     if emit_mode in ("ora", "mlir"):
-        return [compiler_path, "--verify", "--emit=mlir:ora", *extra_args, str(file_path)]
+        return [compiler_path, "--no-verify", "--emit=mlir:ora", *extra_args, str(file_path)]
     if emit_mode == "sir":
-        return [compiler_path, "--verify", "--emit=mlir:sir", *extra_args, str(file_path)]
+        return [compiler_path, "--no-verify", "--emit=mlir:sir", *extra_args, str(file_path)]
     if emit_mode == "sir-text":
         return [compiler_path, "--emit=sir-text", *extra_args, str(file_path)]
     if emit_mode == "bytecode":
@@ -297,7 +297,7 @@ def test_file(file_path, compiler_path="./zig-out/bin/ora", timeout_s=30, report
     if emit_mode == "build" and not has_error and not timed_out:
         try:
             mlir_result = subprocess.run(
-                [compiler_path, "--verify", "--emit=mlir:ora", str(file_path)],
+                [compiler_path, "--no-verify", "--emit=mlir:ora", str(file_path)],
                 capture_output=True,
                 timeout=timeout_s,
             )

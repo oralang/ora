@@ -1038,6 +1038,14 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
 
+    // Only advanced emission runs Z3; never silently ignore an explicit request.
+    const runs_z3 = !(emit_tokens or emit_ast or emit_typed_ast) and
+        (emit_cfg or emit_sir_text or emit_bytecode or emit_smt_report);
+    if (parsed.verify_requested and verify_z3 and !runs_z3) {
+        std.debug.print("error: --verify was requested but this --emit route never runs the verifier; add smt-report, bytecode, sir-text or cfg (without tokens/ast), or pass --no-verify.\n", .{});
+        exitCli(1);
+    }
+
     const file_path = input_file.?;
 
     const compile_context = discoverCompileContextForFile(allocator, file_path, chain_ids) catch |err| switch (err) {

@@ -105,3 +105,47 @@ test "build artifact cleanup preserves exact dotted stems" {
         }
     }
 }
+
+test "explicit verification refuses routes without Z3" {
+    const allocator = testing.allocator;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "verify_ir.ora",
+        .data = "contract VerifyIR { pub fn wrong() -> u256 ensures(result == 1) { return 0; } }",
+    });
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "verify_ir_ok.ora",
+        .data = "contract VerifyIR { pub fn correct() -> u256 ensures(result == 0) { return 0; } }",
+    });
+    const checked_source = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}/verify_ir_ok.ora", .{tmp.sub_path});
+    defer allocator.free(checked_source);
+    const source = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}/verify_ir.ora", .{tmp.sub_path});
+    defer allocator.free(source);
+    for ([_][]const u8{ "--emit=mlir", "--emit=mlir:sir", "--emit=mlir:both", "--emit=mlir,ast", "--emit=mlir,tokens,smt-report", "--emit=ast", "--emit=abi", "--emit=tokens", "--emit=abi,smt-report" }) |emit| {
+        const checked_route = std.mem.eql(u8, emit, "--emit=abi,smt-report");
+        for ([_][]const u8{ "--verify", "--verify=basic", "--verify=full", "--no-verify" }) |verify| {
+            const unchecked = std.mem.eql(u8, verify, "--no-verify");
+            const result = try std.process.run(allocator, testing.io, .{
+                .argv = &.{ ora_binary_path, "emit", if (checked_route) checked_source else source, emit, verify },
+                .stdout_limit = .limited(1024 * 1024),
+                .stderr_limit = .limited(1024 * 1024),
+            });
+            defer allocator.free(result.stdout);
+            defer allocator.free(result.stderr);
+            const reduced_mode = checked_route and std.mem.eql(u8, verify, "--verify=basic");
+            const expected_exit: u8 = if (reduced_mode) 1 else if (unchecked or checked_route) 0 else 1;
+            if (result.term != .exited or result.term.exited != expected_exit)
+                std.debug.print("{s} {s}: {any}\n{s}\n{s}\n", .{ emit, verify, result.term, result.stdout, result.stderr });
+            try testing.expect(result.term == .exited);
+            try testing.expectEqual(expected_exit, result.term.exited);
+            if (reduced_mode) {
+                try testing.expect(std.mem.indexOf(u8, result.stdout, "verification did not run in full mode; reduced verification cannot report success") != null);
+            } else if (unchecked or checked_route) {
+                try testing.expect(result.stdout.len > 0);
+            } else {
+                try testing.expectEqualStrings("error: --verify was requested but this --emit route never runs the verifier; add smt-report, bytecode, sir-text or cfg (without tokens/ast), or pass --no-verify.\n", result.stderr);
+            }
+        }
+    }
+}
