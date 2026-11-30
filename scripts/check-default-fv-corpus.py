@@ -2,6 +2,7 @@
 """Default FV regression gate. Expectations are reviewed data, never generated here."""
 import argparse
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -9,7 +10,9 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -444,28 +447,38 @@ def main():
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--output", type=Path, help="new evidence directory; defaults to an owned temporary directory")
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--files", nargs="+", help="manifest paths; partial, not release evidence")
+    parser.add_argument("--jobs", type=int, default=1, help="parallel workers; Lean-backed rows run serially after the pool")
     args = parser.parse_args()
     require(args.timeout > 0, "timeout must be positive")
+    require(args.jobs > 0, "jobs must be positive")
     manifest = json.loads(args.manifest.read_text())
     require(manifest["schema"] == 1, "unknown manifest schema")
     tracked = [p for p in subprocess.check_output(["git", "ls-files", "ora-example"], cwd=ROOT, text=True).splitlines() if p.endswith(".ora")]
     membership(manifest, tracked)
+    for name in args.files or []:
+        require(name in manifest["files"], "unknown manifest path: " + name)
+    selected = [name for name in manifest["files"] if args.files is None or name in args.files]
     output = args.output or Path(tempfile.mkdtemp(prefix="ora-default-fv-"))
     if args.output:
         output.mkdir(parents=True, exist_ok=False)
+    output = output.resolve()
     compiler = args.compiler.resolve()
     binary_hash = sha(compiler)
     source_hashes = {name: sha(ROOT / name) for name in tracked}
     untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "ora-example"], cwd=ROOT, text=True).splitlines()
     result = {"binary_sha256": binary_hash, "manifest_sha256": sha(args.manifest), "untracked_not_certified": untracked,
-              "open_findings": manifest["open_findings"], "runs": []}
+              "open_findings": manifest["open_findings"], "runs": [], "filtered": args.files is not None, "jobs": args.jobs}
     print("default-FV evidence: " + str(output), flush=True)
     for finding in result["open_findings"]:
         require(finding["id"] and finding["explanation"] and finding["sources"], "malformed open finding")
         for name, digest in finding["sources"].items():
             require(sha(ROOT / name) == digest, "open reproducer changed: " + name)
         print("EXPECTED OPEN (not a proof): " + finding["id"] + ": " + finding["explanation"], flush=True)
-    for index, name in enumerate(tracked):
+    completed, lock = {}, threading.Lock()
+
+    def run_row(index_name):
+        index, name = index_name
         directory = output / str(index)
         directory.mkdir()
         try:
@@ -484,20 +497,35 @@ def main():
             actual = locals().get("actual", {"source": name})
             actual["verdict"] = "unexpected_failure"
             actual["failure"] = str(error)
-        result["runs"].append(actual)
-        print(f"{index + 1}/{len(tracked)} {name}: {actual['verdict']}", flush=True)
-        (output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
-        del actual
+        with lock:
+            completed[index] = actual
+            result["runs"] = [completed[i] for i in sorted(completed)]
+            print(f"{index + 1}/{len(selected)} {name}: {actual['verdict']}", flush=True)
+            (output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
+    pool_rows, serial_rows = [], []
+    for index, name in enumerate(selected):
+        entry = manifest["files"][name]
+        rows = serial_rows if entry.get("loops") or entry["category"] == "automatic_refusal" else pool_rows
+        rows.append((index, name))
+    pool = ThreadPoolExecutor(max_workers=args.jobs)
+    try:
+        list(pool.map(run_row, pool_rows))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+    for row in serial_rows:
+        run_row(row)
     require(sha(compiler) == binary_hash and all(sha(ROOT / n) == h for n, h in source_hashes.items()), "tree/binary changed during run")
     counts = collections.Counter(r["verdict"] for r in result["runs"])
     print("default-FV results: " + json.dumps(counts, sort_keys=True))
     print("performance holds (not run; no proof): " + str(counts["performance_hold"]))
     print("checked loops in accepted artifacts: " + str(sum(len(r["loops"]) for r in result["runs"] if r["verdict"] == "accepted")))
     require(not counts["unexpected_failure"], "unexpected corpus results; see " + str(output / "results.json"))
+    if args.files is not None:
+        print("PARTIAL (not release evidence)")
 
 
 if __name__ == "__main__":
     try:
         main()
     except (ValueError, KeyError, TypeError, OSError) as error:
-        raise SystemExit("default-FV gate: " + str(error))
+        raise SystemExit("default-FV gate: " + str(error) + ("\nPARTIAL (not release evidence)" if "--files" in sys.argv else ""))
