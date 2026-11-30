@@ -1370,10 +1370,7 @@ fn deleteStemArtifactFilesWithSuffixesIfExists(
 
 fn artifactNameMatchesStemSuffix(name: []const u8, stem: []const u8, suffix: []const u8) bool {
     if (!std.mem.endsWith(u8, name, suffix)) return false;
-    if (name.len == stem.len + suffix.len and std.mem.startsWith(u8, name, stem)) return true;
-    return name.len > stem.len + suffix.len and
-        std.mem.startsWith(u8, name, stem) and
-        name[stem.len] == '.';
+    return name.len == stem.len + suffix.len and std.mem.startsWith(u8, name, stem);
 }
 
 fn invalidateBuildArtifactOutputs(
