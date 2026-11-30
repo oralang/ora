@@ -1411,30 +1411,71 @@ pub fn build(b: *std.Build) void {
     const compiler_test_options = b.addOptions();
     compiler_test_options.addOptionPath("ora_binary_path", exe.getEmittedBin());
     compiler_test_mod.addOptions("compiler_test_options", compiler_test_options);
-    const compiler_tests = b.addTest(.{
-        .root_module = compiler_test_mod,
-        .filters = compilerTestFilters(
-            b,
-            b.option([]const u8, "compiler-test-filter", "Filter compiler tests by test name substring"),
-        ),
-    });
-    linkMlirLibraries(b, compiler_tests, mlir_step, ora_dialect_step, sir_dialect_step, target, native_sanitize);
-    linkZ3Libraries(b, compiler_tests, z3_step, target);
-
-    const compiler_tests_run = b.addRunArtifact(compiler_tests);
-    compiler_tests_run.addPassthruArgs();
-    compiler_tests_run.step.dependOn(b.getInstallStep());
     const evm_debug_probe_install_cmd = b.addSystemCommand(&[_][]const u8{
         "zig",
         "build",
         "install",
     });
     evm_debug_probe_install_cmd.setCwd(b.path("lib/evm"));
-    compiler_tests_run.step.dependOn(&evm_debug_probe_install_cmd.step);
-    test_step.dependOn(&compiler_tests_run.step);
-
     const test_compiler_step = b.step("test-compiler", "Run compiler core tests");
-    test_compiler_step.dependOn(&compiler_tests_run.step);
+    const compiler_test_filters = compilerTestFilters(
+        b,
+        b.option([]const u8, "compiler-test-filter", "Filter compiler tests by test name substring"),
+    );
+    // Cached entry points keep nested formal imports inside the same src root.
+    // Copy source inputs only; never generate or modify files in the checkout.
+    const compiler_shards = b.addWriteFiles();
+    _ = compiler_shards.addCopyDirectory(b.path("src"), "src", .{
+        .include_extensions = &.{ ".zig", ".ora", ".td" },
+    });
+    // Keep compiler.test.zig as the single inventory, including formal in-file tests.
+    const default_runner = b.createModule(.{ .root_source_file = std.Build.LazyPath.zig_lib.path(b, "compiler/test_runner.zig") });
+    const compiler_inventory = @embedFile("src/compiler.test.zig");
+    var compiler_imports = std.zig.Tokenizer.init(compiler_inventory);
+    var shard_index: usize = 0;
+    while (true) {
+        const token = compiler_imports.next();
+        if (token.tag == .eof) break;
+        if (token.tag != .builtin or !std.mem.eql(u8, compiler_inventory[token.loc.start..token.loc.end], "@import")) continue;
+        if (compiler_imports.next().tag != .l_paren) @panic("invalid compiler test import");
+        const imported = compiler_imports.next();
+        if (imported.tag != .string_literal) @panic("compiler test imports must be literal paths");
+        const source = std.zig.string_literal.parseAlloc(b.allocator, compiler_inventory[imported.loc.start..imported.loc.end]) catch @panic("invalid compiler test path");
+        const formal_shard = std.mem.eql(u8, source, "compiler.test.formal.zig");
+        for (0..@as(usize, if (formal_shard) 6 else 1)) |partition| {
+            const root = compiler_shards.add(b.fmt("src/compiler-shard-{d}.zig", .{shard_index}), b.fmt("comptime {{ _ = @import(\"{s}\"); }}\n", .{source}));
+            const shard_mod = b.createModule(.{ .root_source_file = root, .target = target, .optimize = optimize });
+            var dependencies = compiler_test_mod.import_table.iterator();
+            while (dependencies.next()) |dep| shard_mod.addImport(dep.key_ptr.*, dep.value_ptr.*);
+            if (formal_shard) {
+                const shard_options = b.addOptions();
+                shard_options.addOption(usize, "index", partition);
+                shard_mod.addOptions("formal_shard", shard_options);
+                shard_mod.addImport("default_test_runner", default_runner);
+            }
+            const shard_tests = b.addTest(.{
+                .name = b.fmt("compiler-{d}-{s}", .{ shard_index, std.fs.path.stem(source) }),
+                .root_module = shard_mod,
+                .filters = compiler_test_filters,
+                .test_runner = if (formal_shard or std.mem.eql(u8, source, "compiler.test.misc.zig")) .{
+                    .path = if (formal_shard) b.path("scripts/formal-test-runner.zig") else std.Build.LazyPath.zig_lib.path(b, "compiler/test_runner.zig"),
+                    .mode = .simple,
+                } else null,
+            });
+            linkMlirLibraries(b, shard_tests, mlir_step, ora_dialect_step, sir_dialect_step, target, native_sanitize);
+            linkZ3Libraries(b, shard_tests, z3_step, target);
+            const shard_run = b.addRunArtifact(shard_tests);
+            shard_run.setName(b.fmt("compiler shard {s}/{d}", .{ source, partition }));
+            shard_run.addPassthruArgs();
+            shard_run.step.dependOn(b.getInstallStep());
+            shard_run.step.dependOn(&evm_debug_probe_install_cmd.step);
+            test_step.dependOn(&shard_run.step);
+            test_compiler_step.dependOn(&shard_run.step);
+            b.step(b.fmt("test-compiler-{s}-{d}", .{ std.fs.path.stem(source), partition }), "Run one compiler test shard").dependOn(&shard_run.step);
+            if (formal_shard) b.step(b.fmt("build-formal-shard-{d}", .{partition}), "Build one formal shard without running tests").dependOn(&shard_tests.step);
+            shard_index += 1;
+        }
+    }
 
     // zig build test-source-accounting
     // Pure kernel/adapters plus the real compiler concrete-discharge case.
