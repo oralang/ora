@@ -1943,6 +1943,8 @@ pub fn build(b: *std.Build) void {
     gate_step.dependOn(check_smt_modifies_corpus_step);
     gate_step.dependOn(check_smt_resource_corpus_step);
     gate_step.dependOn(lsp_smoke_step);
+    var captured_runs = std.AutoHashMap(*std.Build.Step, void).init(b.allocator);
+    captureGateRuns(gate_step, &captured_runs);
 
     const default_fv_tests = b.addSystemCommand(&.{ "python3", "scripts/test-default-fv-corpus.py" });
     const default_fv_cmd = b.addSystemCommand(&.{ "python3", "scripts/check-default-fv-corpus.py" });
@@ -1956,6 +1958,18 @@ pub fn build(b: *std.Build) void {
     gate_default_fv_cmd.step.dependOn(&default_fv_tests.step);
     const full_gate_step = b.step("gate", "Run all pre-push checks and the strict default-FV corpus lane");
     full_gate_step.dependOn(&gate_default_fv_cmd.step);
+}
+
+fn captureGateRuns(step: *std.Build.Step, seen: *std.AutoHashMap(*std.Build.Step, void)) void {
+    if ((seen.getOrPut(step) catch @panic("OOM")).found_existing) return;
+    for (step.dependencies.items) |dependency| captureGateRuns(dependency, seen);
+    const run = step.cast(std.Build.Step.Run) orelse return;
+    const simple = if (run.producer) |producer| if (producer.test_runner) |runner| runner.mode == .simple else false else false;
+    if (run.producer != null and !simple) return;
+    if (run.stdio == .protocol or run.stdio == .zig_test) return;
+    run.has_side_effects = true;
+    run.expectExitCode(0);
+    if (simple) run.stdio_limit = .limited(256 * 1024 * 1024);
 }
 
 /// Create a step that runs the installed lexer test suite with --verbose
