@@ -932,6 +932,72 @@ class AutomaticRefusalTests(unittest.TestCase):
         self.assertIn("checked loops in accepted artifacts: 1", captured.getvalue())
 
 
+class MissingProofRefusalTests(AutomaticRefusalTests):
+    """Re-run every fatal-state and collector-provenance case after construction."""
+
+    def setUp(self):
+        super().setUp()
+        self.reason = "missing_proof"
+        self.actual["terminal_errors"][1] = (
+            "Automatic Lean proof gate did not authorize artifact emission: missing_proof")
+        self.expected = self.expectation(self.actual, self.reports)
+
+    def test_all_targets_and_distinct_query_namespaces(self):
+        actual, reports = copy.deepcopy((self.actual, self.reports))
+        second = copy.deepcopy(reports[1]["loops"][0])
+        second.update(id=2, induction_query_id=2)  # SMT query 2 is independently a Base.
+        second["owner"]["function_name"] = "another_function"
+        second["source"]["line"] = 9
+        reports[1]["loops"].append(second)
+        reports[1].update(total=2, certificate_required=2)
+        actual["terminal_errors"].append(f"- query: emittedQuery_2 ({self.source}:9:3)")
+        collected, fresh = self.collect(actual, reports)
+        corpus.validate_result(self.expectation(collected, fresh), collected, fresh)
+        for index in (0, 1, 2):
+            with self.subTest(missing_line=index):
+                broken = copy.deepcopy(actual)
+                broken["terminal_errors"].pop(index)
+                collected, fresh = self.collect(broken, reports)
+                with self.assertRaisesRegex(ValueError, "refusals|recipe"):
+                    corpus.validate_result(self.expectation(collected, fresh), collected, fresh)
+        for key in ("id", "induction_query_id"):
+            with self.subTest(duplicate=key):
+                broken = copy.deepcopy(reports)
+                broken[1]["loops"][1][key] = broken[1]["loops"][0][key]
+                collected, fresh = self.collect(actual, broken)
+                with self.assertRaisesRegex(ValueError, "duplicate refusal loop"):
+                    corpus.validate_result(self.expectation(collected, fresh), collected, fresh)
+
+    def test_missing_proof_terminal_is_exact_and_not_a_preflight_refusal(self):
+        for text in (
+            "Automatic Lean loop proof unavailable: missing_proof",
+            "Automatic Lean proof gate did not authorize artifact emission: missing_proof_extra",
+            "Automatic Lean proof gate did not authorize artifact emission: invalid_proof",
+        ):
+            with self.subTest(text=text):
+                actual = copy.deepcopy(self.actual)
+                actual["terminal_errors"][1] = text
+                collected, reports = self.collect(actual)
+                with self.assertRaisesRegex(ValueError, "refusals"):
+                    corpus.validate_result(self.expectation(collected, reports), collected, reports)
+        actual = copy.deepcopy(self.actual)
+        actual["terminal_errors"].append(actual["terminal_errors"][1])
+        collected, reports = self.collect(actual)
+        with self.assertRaisesRegex(ValueError, "refusals"):
+            corpus.validate_result(self.expectation(collected, reports), collected, reports)
+
+    def test_terminal_collector_preserves_future_final_refusal_reasons(self):
+        line = "Automatic Lean proof gate did not authorize artifact emission: future_reason"
+        self.assertEqual(corpus.terminal_errors(line), [line])
+        actual = copy.deepcopy(self.actual)
+        actual["terminal_errors"][1] = line
+        collected, reports = self.collect(actual)
+        expected = self.expectation(collected, reports)
+        expected["automatic_refusal_reason"] = "future_reason"
+        with self.assertRaisesRegex(ValueError, "unrecognized automatic refusal"):
+            corpus.validate_result(expected, collected, reports)
+
+
 class LifecycleEvidenceTests(unittest.TestCase):
     def setUp(self):
         base = CorpusGateTests()

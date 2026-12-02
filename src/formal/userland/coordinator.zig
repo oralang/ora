@@ -1133,7 +1133,7 @@ fn automaticValueShapeInScope(
         },
         .binary => |binary| {
             if (binary.op != .add and binary.op != .sub and
-                binary.op != .bit_and and binary.op != .bit_xor and binary.op != .div)
+                binary.op != .bit_and and binary.op != .bit_xor and binary.op != .div and binary.op != .mul)
             {
                 return .{ .unsupported = switch (binary.op) {
                     .mul, .pow, .shl, .shr, .mod => .automatic_nonlinear_arithmetic,
@@ -1146,6 +1146,16 @@ fn automaticValueShapeInScope(
                 return .{ .unsupported = .automatic_integer_type_unsupported };
             if (binary.op == .div and result_shape.signed)
                 return .{ .unsupported = .automatic_nonlinear_arithmetic };
+            if (binary.op == .mul) {
+                if (result_shape.signed)
+                    return .{ .unsupported = .automatic_nonlinear_arithmetic };
+                const lhs_term = termAt(set, binary.lhs) orelse
+                    return .{ .unsupported = .automatic_formula_reference_unsupported };
+                const rhs_term = termAt(set, binary.rhs) orelse
+                    return .{ .unsupported = .automatic_formula_reference_unsupported };
+                if (lhs_term != .int_lit and rhs_term != .int_lit)
+                    return .{ .unsupported = .automatic_nonlinear_arithmetic };
+            }
             const lhs = automaticValueShapeInScope(set, summary, edge, binary.lhs, fuel - 1);
             const lhs_shape = switch (lhs) {
                 .supported => |shape| shape,
@@ -2048,13 +2058,70 @@ test "loop blocker batch unsigned division eligibility retains type and operator
                 .{ .binary = .{ .op = op, .lhs = 0, .rhs = 1, .ty = ty } },
             };
             const shape = automaticValueShape(.{ .terms = &terms }, summary, 2, 4);
-            try std.testing.expectEqual(op == .div and name[0] == 'u', shape == .supported);
+            try std.testing.expectEqual((op == .div or op == .mul) and name[0] == 'u', shape == .supported);
             if (shape == .unsupported) try std.testing.expectEqual(
                 AutomaticLoopProofReason.automatic_nonlinear_arithmetic,
                 shape.unsupported,
             );
         }
     }
+}
+
+test "literal products require exact literals unsigned matching shapes and scoped operands" {
+    const ty: obligation.TypeRef = .{ .spelling = "u8" };
+    const id: obligation.FreeVarId = .{ .file_id = 0, .pattern_id = 0 };
+    const summary: obligation.LoopSummaryRow = .{
+        .id = 1,
+        .owner = .{ .function = .{ .name = "literal_product" } },
+        .source = .{},
+        .phase = .ora_mlir,
+        .origin = .source,
+        .loop_source_op_id = 1,
+        .loop_kind = .scf_while,
+        .variables = &.{.{ .index = 0, .id = id, .ty = ty }},
+    };
+    const original = [_]obligation.Term{
+        .{ .int_lit = .{ .value = "2", .ty = ty } },
+        .{ .variable = .{ .free = .{ .id = id, .name = "2", .ty = ty } } },
+        .{ .binary = .{ .op = .mul, .lhs = 0, .rhs = 1, .ty = ty } },
+        .{ .binary = .{ .op = .add, .lhs = 0, .rhs = 0, .ty = ty } },
+    };
+    for ([_]bool{ false, true }) |reverse| {
+        var terms = original;
+        if (reverse) {
+            terms[2].binary.lhs = 1;
+            terms[2].binary.rhs = 0;
+        }
+        try std.testing.expect(automaticValueShape(.{ .terms = &terms }, summary, 2, 8) == .supported);
+    }
+    const cases = [_]struct { mutation: u8, reason: AutomaticLoopProofReason }{
+        .{ .mutation = 0, .reason = .automatic_nonlinear_arithmetic },
+        .{ .mutation = 1, .reason = .automatic_nonlinear_arithmetic },
+        .{ .mutation = 2, .reason = .automatic_mixed_integer_shapes },
+        .{ .mutation = 3, .reason = .automatic_integer_type_missing },
+        .{ .mutation = 4, .reason = .automatic_term_kind_unsupported },
+        .{ .mutation = 5, .reason = .automatic_foreign_variable },
+        .{ .mutation = 6, .reason = .automatic_formula_reference_unsupported },
+        .{ .mutation = 7, .reason = .automatic_nonlinear_arithmetic },
+    };
+    for (cases) |case| {
+        var terms = original;
+        switch (case.mutation) {
+            0 => terms[2].binary.lhs = 1, // A literal-looking name is still a variable.
+            1 => terms[2].binary.ty = .{ .spelling = "i8" },
+            2 => terms[1].variable.free.ty = .{ .spelling = "u256" },
+            3 => terms[0].int_lit.ty = null,
+            4 => terms[0].int_lit.value = "",
+            5 => terms[1].variable.free.id.pattern_id = 99,
+            6 => terms[2].binary.lhs = 99,
+            7 => terms[2].binary.lhs = 3, // No symbolic constant inference.
+            else => unreachable,
+        }
+        const result = automaticValueShape(.{ .terms = &terms }, summary, 2, 8);
+        try std.testing.expect(result == .unsupported);
+        try std.testing.expectEqual(case.reason, result.unsupported);
+    }
+    try std.testing.expectEqual(AutomaticLoopProofReason.automatic_term_kind_unsupported, automaticValueShape(.{ .terms = &original }, summary, 2, 1).unsupported);
 }
 
 test "automatic proof failures retain stable named diagnostics" {

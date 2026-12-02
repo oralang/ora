@@ -1,0 +1,12 @@
+contract ScalarLoopVariableProduct {
+    pub fn count(factor: u256) -> u256 requires factor <= 3 {
+        var i: u256 = 0;
+        while (i < 3)
+            invariant i <= 3
+            invariant i *% factor <= 3 *% factor
+        {
+            i = i + 1;
+        }
+        return i;
+    }
+}

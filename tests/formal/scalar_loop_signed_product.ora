@@ -1,0 +1,13 @@
+contract ScalarLoopSignedProduct {
+    pub fn count() -> i256 {
+        var i: i256 = 0;
+        while (i < 3)
+            invariant i >= 0
+            invariant i <= 3
+            invariant i *% 1 <= 3
+        {
+            i = i + 1;
+        }
+        return i;
+    }
+}

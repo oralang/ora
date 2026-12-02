@@ -3204,6 +3204,70 @@ test "loop production gate checks zero iterations and blocks invalid invariant e
     }
 }
 
+test "literal products certify fresh complete loop proofs deterministically" {
+    for ([_][]const u8{
+        "scalar_loop_literal_left",
+        "scalar_loop_literal_right",
+        "scalar_loop_literal_u8",
+        "scalar_loop_manual_proof_required",
+    }) |stem| {
+        const source = try std.fmt.allocPrint(testing.allocator, "tests/formal/{s}.ora", .{stem});
+        defer testing.allocator.free(source);
+        try expectRepositoryStorageTacticDeterministic(source, stem, 1);
+    }
+}
+
+test "literal products reject invalid base step bound and inconsistent input through default verification" {
+    const allocator = testing.allocator;
+    for ([_][]const u8{ "wrong_initial", "wrong_step", "unbounded", "contradiction" }) |name| {
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        const output = try pathFromTmpAlloc(allocator, tmp, "rejected");
+        defer allocator.free(output);
+        const stem = try std.fmt.allocPrint(allocator, "scalar_loop_literal_{s}", .{name});
+        defer allocator.free(stem);
+        const source = try std.fmt.allocPrint(allocator, "tests/formal/{s}.ora", .{stem});
+        defer allocator.free(source);
+        const run = try runProcessWithLeanPath(allocator, &.{
+            ORA_BINARY_REL, "emit", "--emit=smt-report,bytecode", "--out-dir", output, source,
+        });
+        defer allocator.free(run.stdout);
+        defer allocator.free(run.stderr);
+        try expectExited(run, 1);
+        try testing.expect(std.mem.indexOf(u8, run.stdout, "lean_tactic_timeout") == null);
+        try testing.expect(std.mem.indexOf(u8, run.stderr, "maximum number of heartbeats") == null);
+        const report_path = try std.fmt.allocPrint(allocator, "rejected/{s}.smt.report.json", .{stem});
+        defer allocator.free(report_path);
+        const report_text = try tmp.dir.readFileAlloc(std.testing.io, report_path, allocator, .limited(16 * 1024 * 1024));
+        defer allocator.free(report_text);
+        const parsed = try std.json.parseFromSlice(std.json.Value, allocator, report_text, .{});
+        defer parsed.deinit();
+        const summary = parsed.value.object.get("summary").?.object;
+        try testing.expectEqual(@as(i64, 0), summary.get("unknown").?.integer);
+        try testing.expectEqual(@as(i64, 0), summary.get("vacuity_unknown").?.integer);
+        try testing.expect(!summary.get("encoding_degraded").?.bool);
+        try testing.expect(summary.get("failed_obligations").?.integer > 0 or
+            summary.get("inconsistent_bases").?.integer > 0);
+        const authority_path = try std.fmt.allocPrint(allocator, "rejected/{s}.formal.artifacts.json", .{stem});
+        defer allocator.free(authority_path);
+        const authority = try tmp.dir.readFileAlloc(std.testing.io, authority_path, allocator, .limited(1024 * 1024));
+        defer allocator.free(authority);
+        try testing.expect(std.mem.indexOf(u8, authority, "\"final_artifact_authorization\": \"blocked\"") != null);
+        const hex = try std.fmt.allocPrint(allocator, "rejected/{s}.hex", .{stem});
+        defer allocator.free(hex);
+        try testing.expectError(error.FileNotFound, tmp.dir.access(std.testing.io, hex, .{}));
+    }
+}
+
+test "literal products keep signed multiplication behind the named nonlinear refusal" {
+    try expectRepositoryLoopProofConstructionBlocked(
+        "tests/formal/scalar_loop_signed_product.ora",
+        "scalar_loop_signed_product",
+        1,
+        "automatic_nonlinear_arithmetic",
+    );
+}
+
 test "unsupported automatic loop fragment is named and points to proof manifest" {
     std.Io.Dir.cwd().access(std.testing.io, ORA_BINARY_REL, .{}) catch |err| switch (err) {
         error.FileNotFound => return error.SkipZigTest,
@@ -3223,7 +3287,7 @@ test "unsupported automatic loop fragment is named and points to proof manifest"
         "--out-dir",
         output_path,
         "--lean-proofs",
-        "tests/formal/scalar_loop_manual_proof_required.ora",
+        "tests/formal/scalar_loop_variable_product.ora",
     });
     defer allocator.free(result.stdout);
     defer allocator.free(result.stderr);
@@ -3243,6 +3307,11 @@ test "unsupported automatic loop fragment is named and points to proof manifest"
     try testing.expect(std.mem.containsAtLeast(u8, result.stdout, 1, "inline_source=true"));
     try testing.expect(!std.mem.containsAtLeast(u8, result.stdout, 1, "unexpected token"));
     try testing.expect(!std.mem.containsAtLeast(u8, result.stderr, 1, "unexpected token"));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(
+        std.testing.io,
+        "automatic-manual/scalar_loop_variable_product.hex",
+        .{},
+    ));
 }
 
 test "external user proof certifies nonlinear loop through the real CLI" {

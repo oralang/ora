@@ -38,7 +38,8 @@ def terminal_errors(text):
     # Compare complete diagnostic lines; never filename/substring acceptance rules.
     text = re.sub(r"\x1b\[[0-9;]*m", "", text).replace(str(ROOT) + "/", "")
     return sorted(line.strip() for line in text.splitlines()
-                  if re.match(r"^(?:error:|Compiler error:|Automatic Lean .* unavailable:|- [a-z_]+:)", line.strip()))
+                  if re.match(r"^(?:error:|Compiler error:|Automatic Lean .* unavailable:|"
+                              r"Automatic Lean proof gate did not authorize artifact emission:|- [a-z_]+:)", line.strip()))
 
 
 def loop_rows(report):
@@ -153,7 +154,7 @@ def automatic_refusal_evidence(actual, reports):
 def validate_automatic_refusal(expected, actual, reports):
     smt, loops, authority, proof, accounting = reports
     require(all(r is not None for r in (smt, loops, authority, accounting)), "missing automatic-refusal report")
-    require(proof is None, "automatic preflight refusal has proof report")
+    require(proof is None, "automatic refusal has proof report")
     require((smt["schema"], loops["schema_version"], authority["schema_version"], accounting["schema_version"]) ==
             ("ora.smt.report.v2", 1, 3, 3), "unsupported refusal report schema")
     require(actual["source"] == expected["source"] and
@@ -200,10 +201,15 @@ def validate_automatic_refusal(expected, actual, reports):
                 relative_paths(source["file"]) == actual["source"], "incomplete/foreign refusal loop")
         recipes.append(f"- query: emittedQuery_{row['induction_query_id']} ({actual['source']}:{source['line']}:{source['column']})")
     reason = expected["automatic_refusal_reason"]
-    require(reason in ("automatic_nonlinear_arithmetic", "automatic_term_kind_unsupported"), "unrecognized automatic refusal")
     terminal = actual["terminal_errors"]
+    if reason == "missing_proof":
+        # Final artifact refusal after loop construction; still zero accepted proofs.
+        refusals = ["Automatic Lean proof gate did not authorize artifact emission: missing_proof"]
+    else:
+        require(reason in ("automatic_nonlinear_arithmetic", "automatic_term_kind_unsupported"), "unrecognized automatic refusal")
+        refusals = ["Automatic Lean loop proof unavailable: " + reason] * len(rows)
     require(sorted(line for line in terminal if line.startswith("Automatic Lean ")) ==
-            ["Automatic Lean loop proof unavailable: " + reason] * len(rows), "mixed/incomplete automatic refusals")
+            refusals, "mixed/incomplete automatic refusals")
     require(sorted(line for line in terminal if line.startswith("- query:")) == sorted(recipes), "automatic refusal recipe mismatch")
     require(loop_rows(loops) == actual["loops"], "forged refusal loop observation")
     require(automatic_refusal_evidence(actual, reports) == expected["automatic_refusal_evidence"], "automatic refusal evidence changed")
