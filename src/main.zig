@@ -5308,6 +5308,7 @@ fn runMlirEmitAdvanced(
     // compiler-kernel source-accounting decision. It may discharge an existing
     // UNKNOWN row, but it cannot create or waive a missing source use.
     var lean_artifact_gate_allowed = false;
+    var missing_proof_reported = false;
     var lean_artifact_gate_failed = false;
     if (needs_lean_proof_gate) {
         const proof_gate_label = if (needs_external_lean_proof_gate)
@@ -5332,6 +5333,7 @@ fn runMlirEmitAdvanced(
                 .module = final_module,
                 .lifecycle = if (lifecycle_consumer) |*consumer| consumer else null,
                 .lifecycle_checks_retained = lifecycle_session != null,
+                .missing_proof_reported = &missing_proof_reported,
             },
             stdout,
         ) catch |err| blk: {
@@ -5352,7 +5354,7 @@ fn runMlirEmitAdvanced(
         try stdout.writeAll("error: Lean userland obligation proof gate rejected the contract\n");
         verification_failed = true;
     }
-    if (needs_lean_proof_gate and !lean_artifact_gate_allowed) {
+    if (needs_lean_proof_gate and !lean_artifact_gate_allowed and !missing_proof_reported) {
         if (pending_smt_report) |*report| {
             formal_userland_coordinator.emitUnknownRecipe(
                 allocator,

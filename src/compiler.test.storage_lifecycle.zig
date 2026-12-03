@@ -878,9 +878,9 @@ test "SL4B owned session binds actual native entries and the complete grant" {
             };
             errdefer std.debug.print("SL4B evidence {s} {s}\n", .{ name, @tagName(mutation) });
             try testing.expectError(expected, candidate.validateLifecycleEvidence());
-            try testing.expectEqual(@import("formal/obligation.zig").lifecycleBlockReason(expected), candidate.artifactDecision().blocked);
+            try testing.expectEqual(@import("formal/obligation.zig").lifecycleBlockReason(expected), candidate.artifactDecision().blocked.reason);
         }
-        try testing.expectEqual(.lifecycle_custody_missing, overlaid.set.artifactDecision().blocked);
+        try testing.expectEqual(.lifecycle_custody_missing, overlaid.set.artifactDecision().blocked.reason);
         // Corrupt the captured native facts after the real preflight. Rebuilding
         // a report may not silently bind a different set of solver inputs.
         const entry = pass.lifecycle_entries.get(original_row.function_name) orelse return error.MissingEntryTest;

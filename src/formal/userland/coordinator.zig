@@ -32,6 +32,7 @@ pub const Options = struct {
     module: ?@import("mlir_c_api").c.MlirModule = null,
     lifecycle: ?*@import("../storage_lifecycle_consume.zig").Consumer = null,
     lifecycle_checks_retained: bool = false,
+    missing_proof_reported: ?*bool = null,
 };
 
 /// Userland proofs may authorize artifact emission only. This type
@@ -339,12 +340,36 @@ fn reportDecision(
     }
     return switch (set.artifactDecision()) {
         .allowed => true,
-        .blocked => |reason| blk: {
+        .blocked => |blocked| blk: {
+            const reason = blocked.reason;
+            if (reason == .missing_proof) if (blocked.query_id) |id| {
+                const query = obligation.findById(set.queries, id) orelse return error.InvalidDependency;
+                try printMissingProofQuery(stdout, set, query);
+                if (options.missing_proof_reported) |reported| reported.* = true;
+            };
             if (reason == .blocking_diagnostic) try printBlockingDiagnostics(stdout, set);
             try stdout.print("{s} did not authorize artifact emission: {s}\n", .{ label, @tagName(reason) });
             break :blk false;
         },
     };
+}
+
+fn printMissingProofQuery(writer: anytype, set: obligation.ObligationSet, query: obligation.VerificationQuery) !void {
+    try writer.print("Missing Lean proof: query {d}, owner=", .{query.id});
+    try std.json.Stringify.value(query.owner, .{}, writer);
+    try writer.writeAll(", source=");
+    try printRecipeSource(writer, query.source);
+    try writer.writeAll("\n  obligation_ids=");
+    try printIds(writer, query.obligation_ids);
+    try writer.writeAll(", assumption_ids=");
+    try printIds(writer, query.assumption_ids);
+    try writer.writeByte('\n');
+    for (query.obligation_ids) |id| {
+        const item = findObligation(set, id) orelse return error.InvalidDependency;
+        try writer.print("  obligation {d}: {s}", .{ id, @tagName(item.kind) });
+        if (item.kind == .effect_frame) try writer.print(" relation={s}", .{@tagName(item.kind.effect_frame.relation)});
+        try writer.writeByte('\n');
+    }
 }
 
 fn printAcceptedLoopCertificates(
@@ -469,6 +494,17 @@ fn isLeanProofTarget(query: obligation.VerificationQuery) bool {
     return false;
 }
 
+fn isEffectFrameProofTarget(set: obligation.ObligationSet, query: obligation.VerificationQuery) bool {
+    if (query.kind != .obligation or query.backend != .unspecified or query.result != null or
+        query.artifact_policy != .blocks_verified_artifacts or query.loop_summary_id != null or
+        query.function_summary_id != null or query.obligation_ids.len == 0) return false;
+    for (query.obligation_ids) |id| {
+        const item = findObligation(set, id) orelse return false;
+        if (item.kind != .effect_frame or item.kind.effect_frame.relation != .read_preserved_by_frame) return false;
+    }
+    return true;
+}
+
 fn runtimeLoopCertificateTarget(
     set: obligation.ObligationSet,
     summary: obligation.LoopSummaryRow,
@@ -534,7 +570,7 @@ fn coordinateAutomatic(
     var unavailable_count: usize = 0;
     var automatic_fragment_unavailable_count: usize = 0;
     for (context.merged_result.set.queries) |query| {
-        if (!isLeanProofTarget(query)) continue;
+        if (!isLeanProofTarget(query) and !isEffectFrameProofTarget(context.merged_result.set, query)) continue;
         if (!semanticSupportAvailable(obligation_to_lean.querySemanticSupport(context.merged_result.set, query))) {
             unavailable_count += 1;
             continue;
@@ -1861,7 +1897,7 @@ fn buildAutomaticProofSource(
         try writeAutomaticSimpSet(writer, free_vars.len);
         try writer.writeAll(" <;> try decide\n  · intro env hAssumptions\n    simp ");
         try writeAutomaticSimpSet(writer, free_vars.len);
-        try writer.writeAll(" at hAssumptions ⊢\n    repeat intro\n    first\n    | assumption\n    | exact U256.ult_implies_ule _ _ (by assumption)\n    | exact stable_place_read_self_eq_denotes env _\n    | simp_all ");
+        try writer.writeAll(" at hAssumptions ⊢\n    repeat intro\n    first\n    | assumption\n    | exact U256.ult_implies_ule _ _ (by assumption)\n    | exact stable_place_read_self_eq_denotes env _\n    | decide\n    | simp_all ");
         try writeAutomaticSimpSet(writer, free_vars.len);
         try writer.writeAll("\n\n");
         try writer.print("end Query_{d}\n\n", .{query.id});
@@ -2801,4 +2837,127 @@ test "runtime loop certificate coverage rejects named exclusions and missing tar
         missing_target_output.written(),
         "missing-target.ora:4 (run) excluded_by=loop_certificate_target_missing",
     ) != null);
+}
+
+test "effect frame selector admits only unproved structural read preservation" {
+    var items = [_]obligation.Obligation{.{
+        .id = 8,
+        .owner = .{ .function = .{ .name = "deposit" } },
+        .source = .generated(),
+        .phase = .ora_mlir,
+        .origin = .source,
+        .kind = .{ .effect_frame = .{ .relation = .read_preserved_by_frame } },
+    }};
+    const query: obligation.VerificationQuery = .{
+        .id = 9,
+        .owner = items[0].owner,
+        .source = .generated(),
+        .phase = .ora_mlir,
+        .origin = .source,
+        .kind = .obligation,
+        .obligation_ids = &.{8},
+    };
+    const set: obligation.ObligationSet = .{ .obligations = &items };
+    try std.testing.expect(isEffectFrameProofTarget(set, query));
+    for (0..9) |mutation| {
+        var changed = query;
+        switch (mutation) {
+            0 => changed.kind = .base,
+            1 => changed.backend = .z3,
+            2 => changed.result = .{ .status = .sat },
+            3 => changed.result = .{ .status = .unknown },
+            4 => changed.artifact_policy = .diagnostic_only,
+            5 => changed.loop_summary_id = 1,
+            6 => changed.function_summary_id = 1,
+            7 => changed.obligation_ids = &.{},
+            8 => changed.obligation_ids = &.{ 8, 99 },
+            else => unreachable,
+        }
+        try std.testing.expect(!isEffectFrameProofTarget(set, changed));
+    }
+    for ([_]obligation.EffectFrameRelation{ .write_covered_by_modifies, .read_preserved_by_key_evidence, .lock_covers_write, .external_call_frame }) |relation| {
+        items[0].kind.effect_frame.relation = relation;
+        try std.testing.expect(!isEffectFrameProofTarget(set, query));
+    }
+    var logical = items[0];
+    logical.id = 10;
+    logical.kind = .{ .logical = .{ .role = .ensures, .formula = .{ .term = 0 } } };
+    items[0].kind.effect_frame.relation = .read_preserved_by_frame;
+    var mixed = query;
+    mixed.obligation_ids = &.{ 8, 10 };
+    try std.testing.expect(!isEffectFrameProofTarget(.{ .obligations = &.{ items[0], logical } }, mixed));
+}
+
+test "effect frame missing proof names query 9 after loop query 52 is proved" {
+    const frame: obligation.Obligation = .{
+        .id = 8,
+        .owner = .{ .function = .{ .name = "deposit" } },
+        .source = .{ .file = "fv_test.ora", .line = 21, .column = 5 },
+        .phase = .ora_mlir,
+        .origin = .source,
+        .kind = .{ .effect_frame = .{ .relation = .read_preserved_by_frame } },
+    };
+    const induction: obligation.VerificationQuery = .{
+        .id = 52,
+        .owner = .{ .function = .{ .name = "count" } },
+        .source = .generated(),
+        .phase = .report,
+        .origin = .source,
+        .proof_requirement = .lean_certificate,
+        .kind = .loop_induction,
+        .loop_summary_id = 7,
+    };
+    var proved = induction;
+    proved.id = 53;
+    proved.backend = .lean;
+    proved.proof_requirement = .backend_result;
+    proved.result = .{ .status = .proved };
+    proved.discharges_query_id = 52;
+    proved.proof_artifact_id = 54;
+    const set: obligation.ObligationSet = .{
+        .obligations = &.{frame},
+        .loop_summaries = &.{.{
+            .id = 7,
+            .owner = .{ .statement = .{ .function_name = "count", .ordinal = 0 } },
+            .source = .generated(),
+            .phase = .report,
+            .origin = .source,
+            .loop_source_op_id = 0,
+            .loop_kind = .scf_while,
+            .query_ids = .{ .induction = &.{52} },
+        }},
+        .queries = &.{ induction, proved, .{
+            .id = 9,
+            .owner = frame.owner,
+            .source = frame.source,
+            .phase = frame.phase,
+            .origin = .source,
+            .kind = .obligation,
+            .obligation_ids = &.{8},
+        } },
+        .proof_artifacts = &.{.{
+            .id = 54,
+            .owner = induction.owner,
+            .source = .generated(),
+            .module_name = "Count",
+            .theorem_name = "count_induction",
+        }},
+    };
+    const blocked = set.artifactDecision().blocked;
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.missing_proof, blocked.reason);
+    try std.testing.expectEqual(@as(?obligation.Id, 9), blocked.query_id);
+    var output = std.Io.Writer.Allocating.init(std.testing.allocator);
+    defer output.deinit();
+    var printed = false;
+    try std.testing.expect(!try reportDecision(&output.writer, "Automatic Lean proof gate", set, "fv_test.ora", .{
+        .markdown = &.{},
+        .json = &.{},
+        .trusted_artifacts_allowed = true,
+    }, .{ .process_environ = .empty, .missing_proof_reported = &printed }));
+    try std.testing.expect(printed);
+    for ([_][]const u8{ "Missing Lean proof: query 9,", "deposit", "source=fv_test.ora:21:5", "obligation_ids=[8], assumption_ids=[]", "obligation 8: effect_frame relation=read_preserved_by_frame", "did not authorize artifact emission: missing_proof\n" }) |expected| {
+        try std.testing.expect(std.mem.indexOf(u8, output.written(), expected) != null);
+    }
+    try std.testing.expect(std.mem.indexOf(u8, output.written(), "52") == null);
+    try std.testing.expect(std.mem.indexOf(u8, output.written(), "count_induction") == null);
 }

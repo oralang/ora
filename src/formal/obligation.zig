@@ -42,56 +42,56 @@ pub const ObligationSet = struct {
     pub fn artifactDecision(self: ObligationSet) ArtifactDecision {
         // Additive conjunction: lifecycle evidence never discharges any of the
         // ordinary query, loop, call, binding or obligation checks below.
-        self.validateLifecycleEvidence() catch |err| return .{ .blocked = lifecycleBlockReason(err) };
+        self.validateLifecycleEvidence() catch |err| return ArtifactDecision.refused(lifecycleBlockReason(err), null);
         for (self.diagnostics) |diagnostic| {
-            if (diagnostic.blocks_artifacts) return .{ .blocked = .blocking_diagnostic };
+            if (diagnostic.blocks_artifacts) return ArtifactDecision.refused(.blocking_diagnostic, null);
         }
-        self.validateTermReferences() catch return .{ .blocked = .invalid_dependency };
-        self.validateIdReferences() catch return .{ .blocked = .invalid_dependency };
-        if (self.callArtifactAuthorityBlockReason()) |reason| return .{ .blocked = reason };
+        self.validateTermReferences() catch return ArtifactDecision.refused(.invalid_dependency, null);
+        self.validateIdReferences() catch return ArtifactDecision.refused(.invalid_dependency, null);
+        if (self.callArtifactAuthorityBlockReason()) |reason| return ArtifactDecision.refused(reason, null);
         if (self.loopArtifactAuthorityBlockReason()) |reason| {
-            return .{ .blocked = reason };
+            return ArtifactDecision.refused(reason, null);
         }
 
         for (self.queries) |query| {
             if (query.artifact_policy == .diagnostic_only) continue;
             if (query.result) |result| {
-                if (result.degraded) return .{ .blocked = .degraded_query };
-                if (result.vacuous) return .{ .blocked = .vacuous_query };
-                if (result.vacuity_unknown) return .{ .blocked = .unknown_query };
+                if (result.degraded) return ArtifactDecision.refused(.degraded_query, query.id);
+                if (result.vacuous) return ArtifactDecision.refused(.vacuous_query, query.id);
+                if (result.vacuity_unknown) return ArtifactDecision.refused(.unknown_query, query.id);
                 if (result.status == .unknown) {
                     if (self.queryUnknownDischargedByLean(query)) continue;
-                    return .{ .blocked = if (query.proof_requirement == .lean_certificate)
+                    return ArtifactDecision.refused(if (query.proof_requirement == .lean_certificate)
                         .lean_required_failure
                     else
-                        .unknown_query };
+                        .unknown_query, query.id);
                 }
                 const retained_input_check = query.artifact_policy == .runtime_checked_input and
                     query.kind == .guard_violate and query.backend == .z3 and
                     query.loop_summary_id == null and query.proof_requirement == .backend_result and
                     result.status == .sat;
                 if (!retained_input_check and !querySucceeded(query, result)) {
-                    return .{ .blocked = if (query.backend == .lean) .lean_required_failure else .failed_query };
+                    return ArtifactDecision.refused(if (query.backend == .lean) .lean_required_failure else .failed_query, query.id);
                 }
                 if (query.proof_requirement == .lean_certificate and
                     !self.hasSuccessfulLeanProofForQuery(query))
                 {
-                    return .{ .blocked = .lean_required_failure };
+                    return ArtifactDecision.refused(.lean_required_failure, query.id);
                 }
             } else {
                 const canonical_z3 = query.backend == .z3 and (query.loop_summary_id != null or query.function_summary_id != null);
                 if (!canonical_z3 and self.hasSuccessfulLeanProofForQuery(query)) continue;
-                return .{ .blocked = if (query.backend == .lean or query.proof_requirement == .lean_certificate)
+                return ArtifactDecision.refused(if (query.backend == .lean or query.proof_requirement == .lean_certificate)
                     .lean_required_failure
                 else
-                    .missing_proof };
+                    .missing_proof, query.id);
             }
         }
 
         for (self.obligations) |item| {
             if (!item.blocksArtifacts()) continue;
             if (!self.hasSuccessfulProofFor(item)) {
-                return .{ .blocked = if (item.required_backend == .lean) .lean_required_failure else .missing_proof };
+                return ArtifactDecision.refused(if (item.required_backend == .lean) .lean_required_failure else .missing_proof, null);
             }
         }
 
@@ -1316,7 +1316,11 @@ pub const ProofRequirement = enum(u8) {
 
 pub const ArtifactDecision = union(enum) {
     allowed,
-    blocked: ArtifactBlockReason,
+    blocked: struct { reason: ArtifactBlockReason, query_id: ?Id = null },
+
+    fn refused(reason: ArtifactBlockReason, query_id: ?Id) ArtifactDecision {
+        return .{ .blocked = .{ .reason = reason, .query_id = query_id } };
+    }
 
     pub fn isAllowed(self: ArtifactDecision) bool {
         return switch (self) {
@@ -1481,7 +1485,7 @@ fn querySucceeded(query: VerificationQuery, result: VerificationQueryResult) boo
 fn expectArtifactBlocked(expected: ArtifactBlockReason, decision: ArtifactDecision) !void {
     switch (decision) {
         .allowed => return error.TestUnexpectedResult,
-        .blocked => |actual| try std.testing.expectEqual(expected, actual),
+        .blocked => |actual| try std.testing.expectEqual(expected, actual.reason),
     }
 }
 

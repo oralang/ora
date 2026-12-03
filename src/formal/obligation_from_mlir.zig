@@ -11579,7 +11579,7 @@ test "G6 call projection checks private initialization independently in both sca
         cycle_named = true;
     };
     try std.testing.expect(cycle_named);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .blocking_diagnostic }, cyclic.set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, cyclic.set.artifactDecision().blocked.reason);
 }
 
 test "G7 source entry inventory rejects changed or missing canonical declarations" {

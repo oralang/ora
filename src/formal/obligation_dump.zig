@@ -296,7 +296,7 @@ fn writeArtifactDecisionRecord(writer: anytype, set: obligation.ObligationSet) !
         },
         .blocked => |reason| {
             try writeStringField(writer, "status", "blocked");
-            try writeOptionalStringField(writer, "reason", @tagName(reason));
+            try writeOptionalStringField(writer, "reason", @tagName(reason.reason));
         },
     }
     try writer.writeAll("}\n");

@@ -3917,7 +3917,7 @@ test "certified call rows bind signatures ordered results returns and dependency
     try set.validateTermReferences();
     try set.validateIdReferences();
     try validateCallDependencyDigests(set);
-    try std.testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, set.artifactDecision().blocked);
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, set.artifactDecision().blocked.reason);
     var rendered = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer rendered.deinit();
     try writeModule(&rendered.writer, set, .{ .namespace = "Ora.Generated.CallRows" });

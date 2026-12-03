@@ -7412,7 +7412,7 @@ test "formal obligation MLIR adapter blocks named params without compiler bindin
 
     try testing.expect(result.set.hasBlockingDiagnostic());
     try testing.expectEqual(@as(usize, 1), result.set.diagnostics.len);
-    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked);
+    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked.reason);
 }
 
 test "formal obligation MLIR adapter binds function params in inserted forall conditions" {
@@ -9064,7 +9064,7 @@ test "formal obligation MLIR adapter blocks parameter effect paths without bindi
     defer result.deinit();
 
     try testing.expect(result.set.hasBlockingDiagnostic());
-    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked);
+    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked.reason);
     var saw_missing_binding = false;
     for (result.set.diagnostics) |diagnostic| {
         if (diagnostic.kind != .missing_effect_path) continue;
@@ -12584,13 +12584,13 @@ test "nested loop artifact authority requires the exact child certificate" {
     );
 
     decided_queries[result.set.queries.len + 1].logical_role = null;
-    try testing.expectEqual(obligation.ArtifactBlockReason.lean_required_failure, decided_set.artifactDecision().blocked);
+    try testing.expectEqual(obligation.ArtifactBlockReason.lean_required_failure, decided_set.artifactDecision().blocked.reason);
     decided_queries[result.set.queries.len + 1].logical_role = child_target.logical_role;
 
     decided_set.queries = decided_queries[0 .. decided_queries.len - 1];
     try testing.expectEqual(
         obligation.ArtifactBlockReason.lean_required_failure,
-        decided_set.artifactDecision().blocked,
+        decided_set.artifactDecision().blocked.reason,
     );
 
     const parent_edge_index: usize = for (parent_summary.edges, 0..) |edge, index| {
@@ -12625,28 +12625,28 @@ test "nested loop artifact authority requires the exact child certificate" {
     decided_set.queries = decided_queries;
     try testing.expectEqual(
         obligation.ArtifactBlockReason.invalid_dependency,
-        decided_set.artifactDecision().blocked,
+        decided_set.artifactDecision().blocked.reason,
     );
 
     changed_timeline[dependency_event_index].payload.summary_dependency = original_dependency;
     changed_timeline[dependency_event_index].payload.summary_dependency.summary_id = parent_summary.id;
     try testing.expectEqual(
         obligation.ArtifactBlockReason.invalid_dependency,
-        decided_set.artifactDecision().blocked,
+        decided_set.artifactDecision().blocked.reason,
     );
 
     changed_timeline[dependency_event_index].payload.summary_dependency = original_dependency;
     changed_timeline[dependency_event_index].payload.summary_dependency.summary_id = std.math.maxInt(obligation.Id);
     try testing.expectEqual(
         obligation.ArtifactBlockReason.invalid_dependency,
-        decided_set.artifactDecision().blocked,
+        decided_set.artifactDecision().blocked.reason,
     );
 
     changed_timeline[dependency_event_index].payload.summary_dependency = original_dependency;
     changed_timeline[dependency_event_index].payload.summary_dependency.target = .backedge;
     try testing.expectEqual(
         obligation.ArtifactBlockReason.invalid_dependency,
-        decided_set.artifactDecision().blocked,
+        decided_set.artifactDecision().blocked.reason,
     );
 }
 
@@ -13342,8 +13342,8 @@ test "loop header facts project canonical assumptions through an independent sta
     try testing.expectEqual(@as(usize, 2), earlier_loop_count);
     try testing.expect(storage_rejected and call_rejected);
     try testing.expectEqual(
-        obligation.ArtifactDecision{ .blocked = .missing_proof },
-        result.set.artifactDecision(),
+        obligation.ArtifactBlockReason.missing_proof,
+        result.set.artifactDecision().blocked.reason,
     );
 }
 
@@ -15624,7 +15624,7 @@ test "formal obligation MLIR adapter blocks malformed quantifier binder width" {
     try testing.expectEqual(@as(usize, 1), countQuantifier(result.set));
     try testing.expectEqual(@as(usize, 1), result.set.diagnostics.len);
     try testing.expectEqual(obligation.QuantifierDegradation.malformed_binder_width, result.set.obligations[0].kind.quantifier.degradation.?);
-    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked);
+    try testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, result.set.artifactDecision().blocked.reason);
 }
 
 test "formal obligation MLIR adapter blocks unsupported quantifier binder type" {
@@ -15846,7 +15846,7 @@ test "G9c native certified calls prepare both prover targets without authority" 
         var overlay = try obligation_from_z3.overlayPreparedQueryResults(allocator, fresh.collected.set, report.query_manifest.?.rows);
         defer overlay.deinit();
         try overlay.set.validateIdReferences();
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_lean_custody_missing }, overlay.set.artifactDecision());
+        try testing.expectEqual(obligation.ArtifactBlockReason.call_lean_custody_missing, overlay.set.artifactDecision().blocked.reason);
         for (overlay.set.function_summaries) |row| {
             const query = obligation.findById(overlay.set.queries, row.query_ids.safety[0]).?;
             try testing.expectEqual(@as(?obligation.Id, row.id), query.function_summary_id);
@@ -16236,15 +16236,15 @@ fn g9cProofFailureMatrix(allocator: std.mem.Allocator, accepted: obligation.Obli
                 @memcpy(queries, accepted.queries);
                 queries[index].result = case.result;
                 errdefer std.debug.print("G9c mutated query {d} expected {s}\n", .{ query.id, @tagName(case.expected) });
-                try testing.expectEqual(obligation.ArtifactDecision{ .blocked = case.expected }, changed.artifactDecision());
+                try testing.expectEqual(case.expected, changed.artifactDecision().blocked.reason);
             }
             @memcpy(queries, accepted.queries);
             queries[index].smtlib_hash = null;
-            try testing.expectEqual(obligation.ArtifactDecision{ .blocked = missing }, changed.artifactDecision());
+            try testing.expectEqual(missing, changed.artifactDecision().blocked.reason);
             if (query.function_summary_id != null) {
                 @memcpy(queries, accepted.queries);
                 queries[index].function_vc_sha256.?[0] ^= 1;
-                try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_digest_mismatch }, changed.artifactDecision());
+                try testing.expectEqual(obligation.ArtifactBlockReason.call_digest_mismatch, changed.artifactDecision().blocked.reason);
             }
         } else if (query.backend == .lean) {
             const missing: obligation.ArtifactBlockReason = if (query.function_summary_id != null) .call_lean_custody_missing else .lean_required_failure;
@@ -16257,13 +16257,13 @@ fn g9cProofFailureMatrix(allocator: std.mem.Allocator, accepted: obligation.Obli
                     3 => queries[index].artifact_policy = .diagnostic_only,
                     else => unreachable,
                 }
-                try testing.expectEqual(obligation.ArtifactDecision{ .blocked = missing }, changed.artifactDecision());
+                try testing.expectEqual(missing, changed.artifactDecision().blocked.reason);
             }
         }
     }
     @memcpy(queries, accepted.queries);
     changed.proof_artifacts = &.{};
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .invalid_dependency }, changed.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.invalid_dependency, changed.artifactDecision().blocked.reason);
 }
 
 fn callCustodyLeafProof(allocator: std.mem.Allocator, row: obligation.FunctionSummaryRow) ![]const u8 {
@@ -16375,7 +16375,7 @@ test "G9a custody kernel checks a live compiler manifest deterministically witho
     for (first.axioms) |axiom| try testing.expect(std.mem.eql(u8, axiom, "propext") or std.mem.eql(u8, axiom, "Quot.sound"));
     try testing.expect(std.mem.indexOf(u8, first.checker_source, ".emittedCallCustody_") != null);
     try testing.expect(std.mem.indexOf(u8, first.checker_source, "emittedVerifiedQuery_") == null);
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, manifest.collected.set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, manifest.collected.set.artifactDecision().blocked.reason);
 }
 
 test "G9a custody rejects stale foreign and forged manifests before kernel ingestion" {
@@ -16444,7 +16444,7 @@ test "G9a custody rejects missing installation foreign proofs and forbidden axio
         try testing.expectError(error.LeanProofCheckFailed, proof_check.checkCallCustody(allocator, hir.module.raw_module, "Ora.Generated.Obligations.G9a", input, env, &output.writer));
         try testing.expect(std.mem.indexOf(u8, output.written(), "lean_proof_rejected") != null);
         if (index == 2) try testing.expect(std.mem.indexOf(u8, output.written(), "sorryAx") != null);
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, manifest.collected.set.artifactDecision());
+        try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, manifest.collected.set.artifactDecision().blocked.reason);
     }
 }
 
@@ -16561,20 +16561,20 @@ test "G9a custody requires Z3 evidence and requires checked custody even for for
     };
     for (cases) |case| {
         extra[0].result = case.value;
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = case.reason }, set.artifactDecision());
+        try testing.expectEqual(case.reason, set.artifactDecision().blocked.reason);
     }
     const original = extra[0];
     extra[0].backend = .lean;
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, set.artifactDecision().blocked.reason);
     extra[0] = original;
     extra[0].smtlib_hash = null;
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, set.artifactDecision().blocked.reason);
     extra[0] = original;
     extra[0].owner = .{ .function = .{ .name = "foreign" } };
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_identity_mismatch }, set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_identity_mismatch, set.artifactDecision().blocked.reason);
     extra[0] = original;
     extra[0].artifact_policy = .diagnostic_only;
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, set.artifactDecision().blocked.reason);
 }
 
 test "G8 call adapter binds compiler emitted rows without artifact authority" {
@@ -16587,7 +16587,7 @@ test "G8 call adapter binds compiler emitted rows without artifact authority" {
     try first.set.validateIdReferences();
     try first.set.validateTermReferences();
     try obligation_to_lean.validateCallDependencyDigests(first.set);
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, first.set.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, first.set.artifactDecision().blocked.reason);
     var emitted = std.Io.Writer.Allocating.init(testing.allocator);
     defer emitted.deinit();
     var repeated = std.Io.Writer.Allocating.init(testing.allocator);
@@ -16729,7 +16729,7 @@ test "G7 source entry facts retain exact contract declarations and prefix calls"
         try result.set.validateIdReferences();
         try result.set.validateTermReferences();
         try obligation_to_lean.validateCallDependencyDigests(result.set);
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, result.set.artifactDecision());
+        try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, result.set.artifactDecision().blocked.reason);
         var source = std.Io.Writer.Allocating.init(testing.allocator);
         defer source.deinit();
         try obligation_to_lean.writeModule(&source.writer, result.set, .{ .namespace = "Ora.Generated.EntryScope", .proof_surface = true });
@@ -16787,7 +16787,7 @@ test "G6 call projection covers the diagnosed function bodies" {
             for (result.set.loop_summaries) |loop| std.debug.print("  loop {d}: {any}, {any}\n", .{ loop.id, loop.projection_completeness, loop.unsupported_reasons });
         }
         complete = complete and valid;
-        if (valid) try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, result.set.artifactDecision());
+        if (valid) try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, result.set.artifactDecision().blocked.reason);
     }
     try testing.expect(complete);
 }
@@ -16878,7 +16878,7 @@ test "G6 call projection missing loop exports cannot authorize an artifact" {
         }
     }
     try testing.expect(mutated);
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .invalid_dependency }, changed.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.invalid_dependency, changed.artifactDecision().blocked.reason);
 }
 
 test "G6 call projection serializes deterministic Lean rows" {
@@ -17189,7 +17189,7 @@ test "G9b canonical leaf safety binds the independently kernel checked custody d
     isolated.function_summaries = (&isolated_row)[0..1];
     isolated.loop_summaries = &.{};
     isolated.queries = &.{checked.query};
-    try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_lean_custody_missing }, isolated.artifactDecision());
+    try testing.expectEqual(obligation.ArtifactBlockReason.call_lean_custody_missing, isolated.artifactDecision().blocked.reason);
     var stale = digest;
     stale[0] ^= 1;
     try testing.expectError(error.FunctionVCDigestMismatch, adapter.checkFunctionSafety(independent_leaf.id, stale, 100001));
@@ -17232,8 +17232,8 @@ test "G9b projected call and loop dependencies prepare real queries without chec
         var prepared = projected.set;
         prepared.function_summaries = rows;
         prepared.queries = queries.items;
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_z3_relation_missing }, projected.set.artifactDecision());
-        try testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_lean_custody_missing }, prepared.artifactDecision());
+        try testing.expectEqual(obligation.ArtifactBlockReason.call_z3_relation_missing, projected.set.artifactDecision().blocked.reason);
+        try testing.expectEqual(obligation.ArtifactBlockReason.call_lean_custody_missing, prepared.artifactDecision().blocked.reason);
     }
 }
 
@@ -17790,4 +17790,98 @@ test "error union return refinements inspect the discriminant before reading the
         try testing.expect(mlir.mlirValueEqual(mlir.oraOperationGetOperand(ret, 0), input));
         try testing.expect(mlir.oraConvertToSIR(hir.context, hir.module.raw_module, false));
     }
+}
+
+const EffectFrameFixture = enum { distinct_roots, static_keys, effect_frame_overlap };
+
+fn checkAutomaticEffectFrameFixture(fixture: EffectFrameFixture) !void {
+    const allocator = testing.allocator;
+    const env = try callCustodyTestEnviron(allocator);
+    defer env.block.deinit(allocator);
+    errdefer std.debug.print("effect frame fixture: {s}\n", .{@tagName(fixture)});
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const output_dir = try pathFromTmpAlloc(allocator, tmp, "out");
+    defer allocator.free(output_dir);
+    var actual: obligation.PlaceRef = .{ .root = "balance", .region = .storage };
+    var declared = actual;
+    switch (fixture) {
+        .distinct_roots => declared.root = "max_balance",
+        .static_keys => {
+            declared.keys = &.{.{ .constant = "1" }};
+            actual.keys = &.{.{ .constant = "2" }};
+        },
+        .effect_frame_overlap => {},
+    }
+    const item: obligation.Obligation = .{
+        .id = 8,
+        .owner = .{ .function = .{ .name = "deposit" } },
+        .source = .generated(),
+        .phase = .ora_mlir,
+        .origin = .source,
+        .kind = .{ .effect_frame = .{
+            .relation = .read_preserved_by_frame,
+            .declared = &.{declared},
+            .actual = &.{actual},
+        } },
+    };
+    var collected: obligation_from_mlir.CollectResult = .{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+        .set = .{ .obligations = &.{item}, .queries = &.{.{
+            .id = 9,
+            .owner = item.owner,
+            .source = item.source,
+            .phase = item.phase,
+            .origin = .source,
+            .kind = .obligation,
+            .obligation_ids = &.{8},
+        }} },
+    };
+    defer collected.deinit();
+    var report: z3_verification.SmtReportArtifacts = .{
+        .markdown = try allocator.dupe(u8, ""),
+        .json = try allocator.dupe(u8, ""),
+        .trusted_artifacts_allowed = true,
+        .query_manifest = .{ .arena = std.heap.ArenaAllocator.init(allocator), .rows = &.{}, .source_accounting_rows = &.{} },
+    };
+    defer report.deinit(allocator);
+    var output = std.Io.Writer.Allocating.init(allocator);
+    defer output.deinit();
+    errdefer std.debug.print("{s}\n", .{output.written()});
+    const outcome = try @import("formal/userland/coordinator.zig").coordinate(
+        allocator,
+        "effect_frame.ora",
+        &collected,
+        report,
+        .automatic,
+        .{ .process_environ = env, .output_dir = output_dir },
+        &output.writer,
+    );
+    const accepted = fixture != .effect_frame_overlap;
+    try testing.expectEqual(accepted, outcome.artifact_emission_authorized);
+    try testing.expectEqual(accepted, outcome.certificate_emitted);
+    // The coordinator cannot emit bytecode; in particular the rejected fixture has none.
+    try testing.expectError(error.FileNotFound, tmp.dir.access(std.testing.io, "out/effect_frame.hex", .{}));
+    if (!accepted) {
+        try testing.expect(std.mem.indexOf(u8, output.written(), "Automatic Lean proof gate failed: reason=lean_unsolved_goals.\n") != null);
+        try testing.expectError(error.FileNotFound, tmp.dir.access(std.testing.io, "out/effect_frame.lean.proof.json", .{}));
+    } else {
+        const bytes = try tmp.dir.readFileAlloc(std.testing.io, "out/effect_frame.lean.proof.json", allocator, .limited(1024 * 1024));
+        defer allocator.free(bytes);
+        try testing.expect(std.mem.indexOf(u8, bytes, "discharge_q9") != null);
+        try testing.expect(std.mem.indexOf(u8, bytes, "sorryAx") == null);
+        try testing.expect(std.mem.indexOf(u8, bytes, "Classical.choice") == null);
+    }
+}
+
+test "effect frame automatic distinct roots kernel positive" {
+    try checkAutomaticEffectFrameFixture(.distinct_roots);
+}
+
+test "effect frame automatic static keys kernel positive" {
+    try checkAutomaticEffectFrameFixture(.static_keys);
+}
+
+test "effect frame overlap reaches kernel and refuses lean_unsolved_goals" {
+    try checkAutomaticEffectFrameFixture(.effect_frame_overlap);
 }

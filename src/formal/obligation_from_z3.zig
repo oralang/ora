@@ -818,8 +818,8 @@ test "refinement header guard matching preserves explicit authority and Base com
     };
     for ([_]Case{
         .{ .status = .sat, .decision = .allowed },
-        .{ .status = .unknown, .decision = .{ .blocked = .unknown_query } },
-        .{ .status = .unsat, .decision = .{ .blocked = .failed_query } },
+        .{ .status = .unknown, .decision = .{ .blocked = .{ .reason = .unknown_query, .query_id = query.id } } },
+        .{ .status = .unsat, .decision = .{ .blocked = .{ .reason = .failed_query, .query_id = query.id } } },
     }) |case| {
         var row = explicit;
         row.result_status = case.status;
@@ -848,8 +848,8 @@ test "refinement header guard matching preserves explicit authority and Base com
         var duplicate = try overlayPreparedQueryResults(std.testing.allocator, set, rows);
         defer duplicate.deinit();
         try std.testing.expectEqualDeep(
-            obligation.ArtifactDecision{ .blocked = .blocking_diagnostic },
-            duplicate.set.artifactDecision(),
+            obligation.ArtifactBlockReason.blocking_diagnostic,
+            duplicate.set.artifactDecision().blocked.reason,
         );
         try std.testing.expect(std.mem.indexOf(u8, duplicate.set.diagnostics[0].message, "multiple SMT prepared-query rows") != null);
     }
@@ -1139,7 +1139,7 @@ test "canonical SMT hash mismatch blocks for rollout-enabled core formula" {
     try std.testing.expectEqual(@as(usize, 1), overlay.set.diagnostics.len);
     try std.testing.expectEqual(obligation.DiagnosticKind.canonical_z3_mismatch, overlay.set.diagnostics[0].kind);
     try std.testing.expect(overlay.set.diagnostics[0].blocks_artifacts);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .blocking_diagnostic }, overlay.set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, overlay.set.artifactDecision().blocked.reason);
 }
 
 test "canonical SMT hash crosscheck skips non annotation pure rows" {
@@ -1264,7 +1264,7 @@ test "canonical SMT required mode blocks promoted rows when type support regress
     try std.testing.expectEqual(@as(usize, 1), unsupported_overlay.set.diagnostics.len);
     try std.testing.expectEqual(obligation.DiagnosticKind.canonical_z3_unavailable, unsupported_overlay.set.diagnostics[0].kind);
     try std.testing.expect(unsupported_overlay.set.diagnostics[0].blocks_artifacts);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .blocking_diagnostic }, unsupported_overlay.set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, unsupported_overlay.set.artifactDecision().blocked.reason);
 
     const missing_type_set: obligation.ObligationSet = .{
         .obligations = &obligations,
@@ -1282,7 +1282,7 @@ test "canonical SMT required mode blocks promoted rows when type support regress
     try std.testing.expectEqual(@as(usize, 1), missing_overlay.set.diagnostics.len);
     try std.testing.expectEqual(obligation.DiagnosticKind.canonical_z3_unavailable, missing_overlay.set.diagnostics[0].kind);
     try std.testing.expect(missing_overlay.set.diagnostics[0].blocks_artifacts);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .blocking_diagnostic }, missing_overlay.set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.blocking_diagnostic, missing_overlay.set.artifactDecision().blocked.reason);
 }
 
 test "canonical SMT required mode is capped by promotion table exclusions" {

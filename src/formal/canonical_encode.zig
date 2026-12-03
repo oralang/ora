@@ -3635,7 +3635,7 @@ test "G9b FunctionVC binds one outcome payload and final store with real safety 
     var query = checked.query;
     set.queries = (&query)[0..1];
     row.query_ids.safety = &.{101};
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_lean_custody_missing }, set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.call_lean_custody_missing, set.artifactDecision().blocked.reason);
     for ([_]struct { result: ?obligation.VerificationQueryResult, reason: obligation.ArtifactBlockReason }{
         .{ .result = null, .reason = .call_z3_relation_missing },
         .{ .result = .{ .status = .proved, .degraded = true }, .reason = .degraded_query },
@@ -3644,7 +3644,7 @@ test "G9b FunctionVC binds one outcome payload and final store with real safety 
         .{ .result = .{ .status = .failed }, .reason = .failed_query },
     }) |case| {
         query.result = case.result;
-        try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = case.reason }, set.artifactDecision());
+        try std.testing.expectEqual(case.reason, set.artifactDecision().blocked.reason);
     }
     query = checked.query;
     terms[2].int_lit.value = "9";
@@ -3694,14 +3694,14 @@ test "G9b FunctionVC keeps prefix safety independent of returns and detects vacu
     try std.testing.expectEqual(z3.Z3_L_FALSE, try solver.checkChecked());
     row.query_ids.safety = &.{101};
     set.queries = (&query)[0..1];
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .failed_query }, set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.failed_query, set.artifactDecision().blocked.reason);
     const check = events[0].payload;
     events[0].payload = events[1].payload;
     events[1].payload = check;
     const reordered = try canonical_digest.functionVcSha256(set, row.id);
     query = (try adapter.checkFunctionSafety(row.id, reordered, 101)).query;
     try std.testing.expectEqual(@as(@TypeOf(query.result.?.status), .proved), query.result.?.status);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .call_lean_custody_missing }, set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.call_lean_custody_missing, set.artifactDecision().blocked.reason);
 
     const assumes = [_]obligation.Assumption{.{
         .id = 1,
@@ -3718,7 +3718,7 @@ test "G9b FunctionVC keeps prefix safety independent of returns and detects vacu
     const inconsistent = try canonical_digest.functionVcSha256(set, row.id);
     query = (try adapter.checkFunctionSafety(row.id, inconsistent, 101)).query;
     try std.testing.expect(query.result.?.vacuous);
-    try std.testing.expectEqual(obligation.ArtifactDecision{ .blocked = .vacuous_query }, set.artifactDecision());
+    try std.testing.expectEqual(obligation.ArtifactBlockReason.vacuous_query, set.artifactDecision().blocked.reason);
 }
 
 test "G9b FunctionVC rejects active quantifiers and malformed typed returns without state leakage" {
