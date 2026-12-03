@@ -3685,6 +3685,12 @@ pub const Encoder = struct {
         if (z3.Z3_get_sort_kind(self.context.ctx, result_sort) != z3.Z3_BV_SORT) return error.UnsupportedOperation;
         const actual_bits: u32 = @intCast(z3.Z3_get_bv_sort_size(self.context.ctx, result_sort));
         if (actual_bits != entry.expected_bv_bits) return error.UnsupportedOperation;
+        if (std.mem.eql(u8, entry.env_name, "evm_gas")) {
+            // GAS observations use a reserved namespace; only reuse the same SSA result.
+            const name = try std.fmt.allocPrint(self.allocator, "$ora.evm.gas.{d}", .{try self.valueSymbolId(result_value)});
+            defer self.allocator.free(name);
+            return self.getOrCreateEnv(name, result_sort);
+        }
         const env = try self.getOrCreateEnv(entry.env_name, result_sort);
         if (std.mem.eql(u8, entry.env_name, "evm_caller")) {
             const zero = try self.encodeIntegerConstant(0, actual_bits);

@@ -48,7 +48,17 @@ theorem stores_preserve_capture (base : Env) (context : StorageFormulaContext)
 theorem storage_is_not_a_capture (value : Value) :
     denoteValue? terms {Env.empty with placeValue := fun _ => value} 1 0 = none := rfl
 
-theorem zero_has_no_nonzero_fact :
-    (env 0).callerValue? 1 (.compilerTypeId 14) = some (Ora.Storage.addressValue 0) := rfl
+theorem zero_environment_is_invalid :
+    ¬ (capturedEnv (capture 0)).WellFormed := zero_caller_environment_invalid key
+
+theorem nonzero_environment_is_valid :
+    (capturedEnv (capture 1)).WellFormed := by
+  rw [captured_environment_well_formed]
+  change (1 : BitVec 160) ≠ 0
+  decide
+
+theorem well_formed_caller_is_nonzero (word : BitVec 160)
+    (valid : (capturedEnv (capture word)).WellFormed) : word ≠ 0 :=
+  caller_nonzero_of_well_formed _ _ valid rfl
 
 end Ora.CallerIdentityTests

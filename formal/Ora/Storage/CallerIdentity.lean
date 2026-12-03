@@ -17,10 +17,17 @@ structure Capture where
   key : InvocationKey
   caller : BitVec 160
 
+/-- Ora's execution environment excludes zero, matching the native
+    `msg.sender != ZERO_ADDRESS` premise and the local EVM harness. -/
+def Capture.WellFormed (capture : Capture) : Prop := capture.caller ≠ 0
+
 /-- Context is a separate namespace; it is never a FreeVarId or parameter. -/
 structure ContextEnv where
   ordinary : Env
   invocation : Option Capture
+
+def ContextEnv.WellFormed (env : ContextEnv) : Prop :=
+  ∀ capture, env.invocation = some capture → capture.WellFormed
 
 def callerValue? (expected : InvocationKey) (env : ContextEnv) : Option Value := do
   let captured ← env.invocation
@@ -96,25 +103,38 @@ theorem different_callers_are_not_interchangeable (left right : Capture)
   intro equal
   exact different ((Ora.Storage.addressValueInjective _ _).mp (Option.some.inj equal))
 
-/-- Zero is admitted; this gate does not import the native encoder's ambient
-    nonzero-caller premise. Identity alone never proves a NonZeroAddress. -/
-theorem zero_caller_is_admitted (key : InvocationKey) :
-    callerValue? key (capturedEnv {key, caller := 0}) =
-      some (Ora.Storage.addressValue 0) := captured_caller_exact _
+theorem captured_environment_well_formed (capture : Capture) :
+    (capturedEnv capture).WellFormed ↔ capture.WellFormed := by
+  simp [ContextEnv.WellFormed, capturedEnv]
 
-theorem caller_nonzero_is_not_automatic :
-    ¬ (∀ caller : BitVec 160, caller ≠ 0) := by
-  intro all
-  exact all 0 rfl
+theorem zero_caller_environment_invalid (key : InvocationKey) :
+    ¬ (capturedEnv {key, caller := 0}).WellFormed := by
+  simp [captured_environment_well_formed, Capture.WellFormed]
+
+theorem caller_nonzero_of_well_formed (env : ContextEnv) (capture : Capture)
+    (valid : env.WellFormed) (live : env.invocation = some capture) :
+    capture.caller ≠ 0 := valid capture live
+
+theorem source_binding_preserves_well_formed (env : ContextEnv)
+    (id : FreeVarId) (value : Value) (valid : env.WellFormed) :
+    (setSource env id value).WellFormed := valid
+
+theorem reads_preserve_well_formed (env : ContextEnv)
+    (reads : List StorageReadBinding) (valid : env.WellFormed) :
+    (bindReads env reads).WellFormed := valid
+
+theorem storage_views_preserve_well_formed (env : ContextEnv)
+    (context : StorageFormulaContext) (state : StorageActionState)
+    (valid : env.WellFormed) : (storeViews env context state).WellFormed := valid
 
 theorem per_event_fresh_caller_is_unsound :
-    (∃ caller : BitVec 160, caller = 0) ∧
-    (∃ caller : BitVec 160, caller = 1) ∧
-    ¬ (∃ caller : BitVec 160, caller = 0 ∧ caller = 1) := by
-  refine ⟨⟨0, rfl⟩, ⟨1, rfl⟩, ?_⟩
-  rintro ⟨caller, zero, one⟩
-  have different : (0 : BitVec 160) ≠ 1 := by decide
-  exact different (zero.symm.trans one)
+    (∃ caller : BitVec 160, caller ≠ 0 ∧ caller = 1) ∧
+    (∃ caller : BitVec 160, caller ≠ 0 ∧ caller = 2) ∧
+    ¬ (∃ caller : BitVec 160, caller = 1 ∧ caller = 2) := by
+  refine ⟨⟨1, by decide, rfl⟩, ⟨2, by decide, rfl⟩, ?_⟩
+  rintro ⟨caller, one, two⟩
+  have different : (1 : BitVec 160) ≠ 2 := by decide
+  exact different (one.symm.trans two)
 
 theorem distinct_invocations_may_share_caller (key : InvocationKey) (word : BitVec 160) :
     callerValue? key (capturedEnv {key, caller := word}) =
@@ -130,32 +150,32 @@ theorem wide_word_is_not_address (word : BitVec 256) :
       (.compilerTypeId 14) = false := rfl
 
 /-- A family closes over ONE captured invocation for its entry predicate and
-    every event, reusing TimelineExec. New invocations may choose any caller. -/
+    every event, reusing TimelineExec. New invocations may choose any nonzero caller. -/
 structure Family (F L V C : Type) where
   semantics : Capture → TimelineSemantics F L V C
   events : List (EventOf F L V C)
   entry : Capture → StorageActionState → Prop
 
 def Family.step (family : Family F L V C) : Transition := fun before after =>
-  ∃ capture state count result, family.entry capture state ∧
+  ∃ capture state count result, capture.WellFormed ∧ family.entry capture state ∧
     state.loop.storage = before ∧
     TimelineExec (family.semantics capture) (family.events.take count) state result ∧
     result.state.loop.storage = after
 
 def Family.Checked (family : Family F L V C) (claims : List Claim) : Prop :=
-  ∀ capture state, family.entry capture state → Invariant claims state.loop.storage →
+  ∀ capture state, capture.WellFormed → family.entry capture state → Invariant claims state.loop.storage →
     PrefixesHold claims (family.semantics capture) family.events state
 
 theorem every_caller_every_prefix (family : Family F L V C)
     (checked : family.Checked claims) (valid : Invariant claims before)
     (executed : family.step before after) : Invariant claims after := by
-  obtain ⟨capture, state, count, result, entry, start, trace, finish⟩ := executed
+  obtain ⟨capture, state, count, result, wellFormed, entry, start, trace, finish⟩ := executed
   rw [← finish]
-  exact checked capture state entry (start.symm ▸ valid) count result trace
+  exact checked capture state wellFormed entry (start.symm ▸ valid) count result trace
 
 theorem complete_caller_coverage (family : Family F L V C) (actual : Transition)
     (authenticated : ∀ before after, actual before after →
-      ∃ capture state count result, family.entry capture state ∧
+      ∃ capture state count result, capture.WellFormed ∧ family.entry capture state ∧
         state.loop.storage = before ∧
         TimelineExec (family.semantics capture) (family.events.take count) state result ∧
         result.state.loop.storage = after) : Covers actual [family.step] := by
@@ -175,16 +195,17 @@ theorem caller_family_certificate (families : List (Family F L V C))
 
 /-- Existential witness success cannot restrict the universal caller domain. -/
 theorem one_witness_does_not_cover_callers :
-    (∃ caller : BitVec 160, caller = 0) ∧ ¬ (∀ caller : BitVec 160, caller = 0) := by
+    (∃ caller : BitVec 160, caller ≠ 0 ∧ caller = 1) ∧
+      ¬ (∀ caller : BitVec 160, caller ≠ 0 → caller = 1) := by
   constructor
-  · exact ⟨0, rfl⟩
+  · exact ⟨1, by decide, rfl⟩
   · intro all
-    have impossible := all 1
-    have different : (1 : BitVec 160) ≠ 0 := by decide
+    have impossible := all 2 (by decide)
+    have different : (2 : BitVec 160) ≠ 1 := by decide
     exact different impossible
 
 theorem matching_caller_values_do_not_authenticate_identity (key : InvocationKey) :
-    callerValue? key (capturedEnv {key := {key with serial := key.serial + 1}, caller := 0}) = none := by
+    callerValue? key (capturedEnv {key := {key with serial := key.serial + 1}, caller := 1}) = none := by
   apply stale_invocation_refuses
   intro equal
   have bad := congrArg InvocationKey.serial equal

@@ -8,6 +8,18 @@ const spec_mod = @import("spec.zig");
 const types = @import("types.zig");
 
 pub const HarnessHost = host_mod.HarnessHost;
+
+// Matches the verifier's explicit msg.sender != ZERO_ADDRESS environment premise.
+fn validateCaller(caller: types.Address) !void {
+    if (caller.isZero()) return error.InvalidEnvironment;
+}
+
+fn validateSpecEnvironment(spec: types.Spec) !void {
+    try validateCaller(spec.deploy.caller);
+    for (spec.secondary) |contract| try validateCaller(contract.caller);
+    for (spec.calls) |call| try validateCaller(call.caller);
+}
+
 pub const PropertyRuntime = struct {
     allocator: std.mem.Allocator,
     host: *HarnessHost,
@@ -17,6 +29,7 @@ pub const PropertyRuntime = struct {
     caller: types.Address,
 
     pub fn call(self: *PropertyRuntime, signature: []const u8, args: []const types.ArgValue) !types.Evm.CallResult {
+        try validateCaller(self.caller);
         const function_abi = try self.abi.findFunction(signature);
         defer function_abi.deinit(self.allocator);
         const resolved_args = try resolveContractAddressArgs(self.allocator, function_abi.inputs, args, self.contract_address);
@@ -42,6 +55,7 @@ pub const PropertyRuntime = struct {
 
     /// Send raw calldata bytes (no ABI encoding) — for the structured fuzzer.
     pub fn callRaw(self: *PropertyRuntime, calldata: []const u8) !types.Evm.CallResult {
+        try validateCaller(self.caller);
         const result = self.evm.call(.{ .call = .{
             .caller = self.caller,
             .to = self.contract_address,
@@ -207,6 +221,47 @@ fn hasOnlyLoopExclusions(stdout: []const u8, expected: []const u8) bool {
         exclusions += 1;
     }
     return exclusions != 0;
+}
+
+test "local EVM harness rejects zero caller before typed or raw execution" {
+    var runtime: PropertyRuntime = undefined;
+    runtime.caller = types.Address.ZERO;
+    try testing.expectError(error.InvalidEnvironment, runtime.call("answer()", &.{}));
+    try testing.expectError(error.InvalidEnvironment, runtime.callRaw(&.{}));
+    try validateCaller(try types.Address.fromHex("0x1000000000000000000000000000000000000000"));
+}
+
+test "local EVM harness rejects zero deploy secondary and call environments" {
+    const source =
+        \\[deploy]
+        \\caller = "0x1000000000000000000000000000000000000000"
+        \\value = 0
+        \\args = []
+        \\[[contract]]
+        \\name = "other"
+        \\source = "unused.ora"
+        \\caller = "0x1000000000000000000000000000000000000000"
+        \\value = 0
+        \\args = []
+        \\[[call]]
+        \\fn = "answer()"
+        \\caller = "0x1000000000000000000000000000000000000000"
+        \\value = 0
+        \\args = []
+        \\returns = { u256 = 42 }
+    ;
+    var parsed = try spec_mod.parse(testing.allocator, source);
+    defer parsed.deinit();
+    try validateSpecEnvironment(parsed.value);
+    const caller = parsed.value.deploy.caller;
+    parsed.value.deploy.caller = types.Address.ZERO;
+    try testing.expectError(error.InvalidEnvironment, executeSpec(testing.allocator, parsed.value, &.{}, null));
+    parsed.value.deploy.caller = caller;
+    parsed.value.secondary[0].caller = types.Address.ZERO;
+    try testing.expectError(error.InvalidEnvironment, executeSpec(testing.allocator, parsed.value, &.{}, null));
+    parsed.value.secondary[0].caller = caller;
+    parsed.value.calls[0].caller = types.Address.ZERO;
+    try testing.expectError(error.InvalidEnvironment, executeSpec(testing.allocator, parsed.value, &.{}, null));
 }
 
 test "verified emit classification rejects abnormal termination" {
@@ -436,6 +491,7 @@ fn runConformanceSpecImpl(
     const spec_text = try std.Io.Dir.cwd().readFileAlloc(std.Io.Threaded.global_single_threaded.io(), spec_path, arena, std.Io.Limit.limited(1024 * 1024));
     var parsed = try spec_mod.parse(arena, spec_text);
     defer parsed.deinit();
+    try validateSpecEnvironment(parsed.value);
 
     // [deploy] source = "..." points at a repo-relative contract (e.g. an
     // ora-example app) instead of the spec's sibling .ora.
@@ -719,6 +775,7 @@ fn findContract(contracts: []const CompiledContract, name: []const u8) ?*const C
 }
 
 fn executeSpec(allocator: std.mem.Allocator, spec: types.Spec, contracts: []const CompiledContract, metrics: ?MetricSink) !void {
+    try validateSpecEnvironment(spec);
     var host = HarnessHost.init(allocator);
     defer host.deinit();
     try host.setBalance(spec.deploy.caller, std.math.maxInt(u256));

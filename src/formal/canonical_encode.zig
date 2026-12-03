@@ -443,7 +443,7 @@ pub const Adapter = struct {
             std.fmt.bytesToHex(inputs.inventory.module_sha256, .lower), owner, self.call_scope,
         });
         defer self.allocator.free(name);
-        // No env_assume and no nonzero constraint: zero remains in the domain.
+        // The lifecycle query adds the same nonzero environment premise as native VCs.
         self.caller_context = .{ .owner = owner, .scope = self.call_scope, .value = try self.namedConst(name, z3.Z3_mk_bv_sort(self.context.ctx, 160)) };
     }
 
@@ -497,6 +497,10 @@ pub const Adapter = struct {
                 const initial = try self.selectLoopLocation(location, info, false);
                 var prefix: std.ArrayList(z3.Z3_ast) = .empty;
                 try prefix.append(self.allocator, try self.lifecyclePredicate(claim, initial));
+                if (self.caller_context) |capture| {
+                    const caller_zero = z3.Z3_mk_unsigned_int64(self.context.ctx, 0, z3.Z3_get_sort(self.context.ctx, capture.value));
+                    try prefix.append(self.allocator, z3.Z3_mk_not(self.context.ctx, z3.Z3_mk_eq(self.context.ctx, capture.value, caller_zero)));
+                }
                 // Exact validated source references, evaluated at the entry
                 // store before any timeline write. Witnesses share this predicate.
                 try self.appendLoopAssumptions(&prefix, row.assumption_ids);

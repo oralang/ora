@@ -176,7 +176,7 @@ test "E2a complete caller occurrence custody rejects named corruptions" {
     }
 }
 
-test "E2a native caller is fixed exact-width and unconstrained including zero" {
+test "E2a raw caller term is fixed exact-width before query environment premises" {
     const c = z3.z3_c;
     var compilation = try helpers.compileText("comptime const std = @import(\"std\"); contract C { storage var cap: MaxValue<u256,100>; pub fn same() -> bool { return std.msg.sender() == std.msg.sender(); } }");
     defer compilation.deinit();
@@ -446,6 +446,12 @@ test "E2a independent caller nonvacuity and kernel witness failures cannot rescu
     });
 }
 
+test "caller environment rejects zero independently in native and Lean lifecycle proofs" {
+    try lifecycleWitnessNegatives(&.{
+        "comptime const std = @import(\"std\"); contract C { storage var cap: MaxValue<u256,100>; pub fn set(x: MaxValue<u256,100>) requires(std.msg.sender() == std.constants.ZERO_ADDRESS) { cap = x; } }",
+    });
+}
+
 fn lifecycleWitnessNegatives(sources: []const []const u8) !void {
     for (sources, 0..) |source, index| {
         errdefer std.debug.print("E1 witness negative {d}\n", .{index});
@@ -506,6 +512,7 @@ test "E1 refuses every contract invariant rather than filtering selected facts" 
 
 test "E1 authenticated entry reaches the complete native and kernel consumer" {
     for ([_][]const u8{
+        "comptime const std = @import(\"std\"); contract Requires { storage var cap: MaxValue<u256,0>; pub fn set(x: MaxValue<u256,0>) requires(std.msg.sender() != std.constants.ZERO_ADDRESS) { cap = x; } pub fn get() -> MaxValue<u256,0> { return cap; } }",
         "contract Requires { storage var cap: MaxValue<u256,100>; pub fn get() -> MaxValue<u256,100> requires(cap <= 100) { return cap; } }",
         "contract Requires { storage var cap: MaxValue<u256,100>; pub fn set(x: MaxValue<u256,100>) requires(x >= 1) { cap = x; } pub fn get() -> MaxValue<u256,100> { return cap; } }",
     }) |source| {

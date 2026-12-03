@@ -13452,7 +13452,7 @@ test "greedy core minimization reports unchanged when core cannot shrink" {
     try testing.expectEqual(p, minimized.asts[0]);
 }
 
-test "prepared queries do not assume evm caller is non-zero" {
+test "prepared queries require evm caller nonzero environment premise" {
     var pass = try VerificationPass.init(testing.allocator);
     defer pass.deinit();
     pass.setExplainCores(true);
@@ -13478,12 +13478,12 @@ test "prepared queries do not assume evm caller is non-zero" {
         if (q.kind != .Obligation or q.obligation_kind != .Ensures) continue;
         for (q.tracked_assumptions) |tracked| {
             if (tracked.tag.kind != .env_assume) continue;
-            if (std.mem.eql(u8, tracked.tag.label, "environment assumption (evm_caller != 0)")) {
+            if (std.mem.eql(u8, tracked.tag.label, "environment assumption (msg.sender != ZERO_ADDRESS)")) {
                 saw_caller_nonzero = true;
             }
         }
     }
-    try testing.expect(!saw_caller_nonzero);
+    try testing.expect(saw_caller_nonzero);
 }
 
 test "direct map-store safety obligations avoid redundant quantified frame constraints" {

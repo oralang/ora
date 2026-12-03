@@ -118,7 +118,7 @@ pub fn writeProducerTargets(writer: anytype, allocator: std.mem.Allocator, input
                 \\  (capture.key = invocationKey capture.key.serial ∧ ∃ input, row.callSignature.entry? input = some state ∧
                 \\    row.entryFactsHold emittedManifest input (callerEnv capture).invocationCaller)}
                 \\def strictWitness : Prop := ∃ capture input state result,
-                \\  capture.key = invocationKey capture.key.serial ∧ row.callSignature.entry? input = some state ∧
+                \\  capture.WellFormed ∧ capture.key = invocationKey capture.key.serial ∧ row.callSignature.entry? input = some state ∧
                 \\  row.entryFactsHold emittedManifest input (callerEnv capture).invocationCaller ∧ Invariant [claim] state.loop.storage ∧
                 \\  TimelineExec (semantics capture) strictEvents state result
                 \\def target : Prop := row.paths.length = 1 ∧
@@ -278,7 +278,7 @@ pub fn writeProducerProofs(writer: anytype, allocator: std.mem.Allocator, inputs
                     \\
                 );
                 try writer.print("      have same : shape = .unsigned .w{d} := by symm; simpa [storageValueMatchesTy] using typed\n      subst shape\n      exact ⟨bits, (Option.some.inj entry).symm⟩\n", .{info.width});
-                try writer.writeAll("theorem preserved : root.Checked [claim] := by\n  intro capture state ⟨_, input, entry, _⟩ valid\n  obtain ⟨bits, rfl⟩ := entry_shape input state entry\n");
+                try writer.writeAll("theorem preserved : root.Checked [claim] := by\n  intro capture state _ ⟨_, input, entry, _⟩ valid\n  obtain ⟨bits, rfl⟩ := entry_shape input state entry\n");
                 try writer.print("  apply guarded_write_after_checks (semantics capture) (.ordinary (.inl (.term {d}))) [", .{checkpoint});
                 for (row.paths[0].timeline[1..write_index], 0..) |event, index| {
                     if (index != 0) try writer.writeAll(", ");
@@ -297,7 +297,7 @@ pub fn writeProducerProofs(writer: anytype, allocator: std.mem.Allocator, inputs
             } else {
                 try writer.writeAll(
                     \\theorem preserved : root.Checked [claim] := by
-                    \\  intro capture state _ valid
+                    \\  intro capture state _ _ valid
                     \\  apply framed_prefixes _ valid
                     \\  intro observed member
                     \\  have equal : observed = claim := by simpa using member
@@ -306,7 +306,7 @@ pub fn writeProducerProofs(writer: anytype, allocator: std.mem.Allocator, inputs
                 );
                 try producerFrames(writer, row.paths[0].timeline, "  ");
             }
-            try writer.writeAll("theorem prefix_preserved : prefixRoot.Checked [claim] := by\n  intro capture state _ valid\n  apply framed_prefixes _ valid\n  intro observed member\n  have equal : observed = claim := by simpa using member\n  subst observed\n  change ∀ event ∈ entryPrefix, _\n");
+            try writer.writeAll("theorem prefix_preserved : prefixRoot.Checked [claim] := by\n  intro capture state _ _ valid\n  apply framed_prefixes _ valid\n  intro observed member\n  have equal : observed = claim := by simpa using member\n  subst observed\n  change ∀ event ∈ entryPrefix, _\n");
             try producerFrames(writer, row.paths[0].timeline[0..try entryPrefixEnd(allocator, set, row)], "  ");
             try writer.print("def witnessState (candidate : Nat) : StorageActionState := {{loop := {{locals := [], storage := fun _ => word (BitVec.ofNat {d} candidate)}}, entryStorage := fun _ => word (BitVec.ofNat {d} candidate), reads := [", .{ info.width, info.width });
             for (row.parameters, 0..) |parameter, index| {
@@ -321,7 +321,7 @@ pub fn writeProducerProofs(writer: anytype, allocator: std.mem.Allocator, inputs
                 if (index != 0) try writer.writeAll(", ");
                 try parameterCandidate(writer, parameter.ty);
             }
-            try writer.writeAll("]}\ndef witnessCapture (candidate : Nat) : Capture := {key := invocationKey 0, caller := BitVec.ofNat 160 candidate}\ntheorem witnessed : strictWitness := by\n  first\n");
+            try writer.writeAll("]}\ndef witnessCapture (candidate : Nat) : Capture := {key := invocationKey 0, caller := BitVec.ofNat 160 (if candidate = 0 then 1 else candidate)}\ntheorem witnessed : strictWitness := by\n  first\n");
             for ([_]u8{ 0, 1 }) |candidate| {
                 const capture = try std.fmt.allocPrint(allocator, "(witnessCapture {d})", .{candidate});
                 defer allocator.free(capture);
@@ -345,7 +345,7 @@ pub fn writeProducerProofs(writer: anytype, allocator: std.mem.Allocator, inputs
                 try writer.writeAll(".nil _");
                 for (row.paths[0].timeline) |_| try writer.writeByte(')');
                 try writer.writeAll("⟩\n");
-                try writer.print("    obtain ⟨result, trace⟩ := executed\n    refine ⟨witnessCapture {d}, witnessInput {d}, witnessState {d}, result, rfl, rfl, ?_, ?_, trace⟩\n    · unfold FunctionSummaryRow.entryFactsHold\n      rw [entry_selected, show row.callSignature.entry? (witnessInput {d}) = some (witnessState {d}) from rfl]\n      intro formula member\n      simp only [List.mem_cons, List.not_mem_nil, or_false] at member\n", .{ candidate, candidate, candidate, candidate, candidate });
+                try writer.print("    obtain ⟨result, trace⟩ := executed\n    refine ⟨witnessCapture {d}, witnessInput {d}, witnessState {d}, result, (by change (1 : BitVec 160) ≠ 0; decide), rfl, rfl, ?_, ?_, trace⟩\n    · unfold FunctionSummaryRow.entryFactsHold\n      rw [entry_selected, show row.callSignature.entry? (witnessInput {d}) = some (witnessState {d}) from rfl]\n      intro formula member\n      simp only [List.mem_cons, List.not_mem_nil, or_false] at member\n", .{ candidate, candidate, candidate, candidate, candidate });
                 if (row.assumption_ids.len != 0) {
                     try writer.writeAll("      rcases member with ");
                     for (row.assumption_ids, 0..) |_, index| try writer.writeAll(if (index == 0) "rfl" else " | rfl");
