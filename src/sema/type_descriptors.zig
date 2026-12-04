@@ -501,6 +501,18 @@ fn refinementSubtypeAssignable(expected: model.RefinementType, actual: model.Ref
     }
     if (refinementSemanticallyEqual(expected, actual)) return true;
 
+    if (refinements.kindForName(expected.name) == .non_zero) {
+        const actual_bounds = refinements.bounds(actual) orelse return false;
+        // Prove zero is outside the interval, without ordering NonZero itself.
+        if (actual_bounds.min_text) |text| {
+            if ((std.fmt.parseInt(i257, integer_constants.lookup(text) orelse text, 0) catch return false) > 0) return true;
+        }
+        if (actual_bounds.max_text) |text| {
+            if ((std.fmt.parseInt(i257, integer_constants.lookup(text) orelse text, 0) catch return false) < 0) return true;
+        }
+        return false;
+    }
+
     const expected_bounds = refinements.bounds(expected) orelse return false;
     const actual_bounds = refinements.bounds(actual) orelse return false;
     if (!typesAssignable(expected_bounds.base_type, actual_bounds.base_type) or
@@ -634,4 +646,22 @@ test "fixed bytes descriptor uses canonical strict parser" {
     try std.testing.expect(parseFixedBytesType("bytes01") == null);
     try std.testing.expect(parseFixedBytesType("bytes+5") == null);
     try std.testing.expect(parseFixedBytesType("bytes1_6") == null);
+}
+
+test "NonZero signed subtyping excludes zero without inventing a lower bound" {
+    const signed: Type = .{ .integer = .{ .bits = 8, .signed = true, .spelling = "i8" } };
+    const unsigned: Type = .{ .integer = .{ .bits = 8, .signed = false, .spelling = "u8" } };
+    const type_arg: model.RefinementArg = .{ .Type = {} };
+    for ([_]*const Type{ &signed, &unsigned }) |base| {
+        const nz: Type = .{ .refinement = .{ .name = "NonZero", .base_type = base, .args = &.{type_arg} } };
+        const positive: Type = .{ .refinement = .{ .name = "MinValue", .base_type = base, .args = &.{ type_arg, .{ .Integer = .{ .text = "1" } } } } };
+        try std.testing.expect(typesAssignable(nz, positive));
+        try std.testing.expectEqual(!base.integer.signed, typesAssignable(positive, nz));
+        try std.testing.expect(typesAssignable(nz, nz));
+    }
+    const nz: Type = .{ .refinement = .{ .name = "NonZero", .base_type = &signed, .args = &.{type_arg} } };
+    for ([_][]const u8{ "-1", "-0", "0", "0x0", "1", "bad" }) |text| {
+        const upper: Type = .{ .refinement = .{ .name = "MaxValue", .base_type = &signed, .args = &.{ type_arg, .{ .Integer = .{ .text = text } } } } };
+        try std.testing.expectEqual(std.mem.eql(u8, text, "-1"), typesAssignable(nz, upper));
+    }
 }

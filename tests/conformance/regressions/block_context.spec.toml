@@ -1,0 +1,31 @@
+[deploy]
+source = "tests/conformance/regressions/block_context.ora"
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+args = []
+
+[block]
+timestamp = 1700000000
+number = 18446744073709551615
+coinbase = "0x2000000000000000000000000000000000000000"
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "timestamp()"
+args = []
+returns = { u256 = 1700000000 }
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "number()"
+args = []
+returns = { u256 = 18446744073709551615 }
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "coinbase()"
+args = []
+returns = { address = "0x2000000000000000000000000000000000000000" }

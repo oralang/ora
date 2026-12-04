@@ -156,6 +156,10 @@ pub fn main(init: std.process.Init) !void {
     const ir_5_25: Type = .{ .refinement = .{ .name = "InRange", .base_type = &u256_ty, .args = ir_5_25_args[0..] } };
     const marker_only_args = [_]formal.RefinementArg{.Type};
     const nonzero_ty: Type = .{ .refinement = .{ .name = "NonZero", .base_type = &u256_ty, .args = marker_only_args[0..] } };
+    const nonzero_i8: Type = .{ .refinement = .{ .name = "NonZero", .base_type = &i8_ty, .args = marker_only_args[0..] } };
+    const min_one_i8: Type = .{ .refinement = .{ .name = "MinValue", .base_type = &i8_ty, .args = min_one_args[0..] } };
+    const max_minus_one_args = [_]formal.RefinementArg{ .Type, .{ .Integer = .{ .text = "-1" } } };
+    const max_minus_one_i8: Type = .{ .refinement = .{ .name = "MaxValue", .base_type = &i8_ty, .args = max_minus_one_args[0..] } };
     const basispoints_ty: Type = .{ .refinement = .{ .name = "BasisPoints", .base_type = &u256_ty, .args = marker_only_args[0..] } };
     const nza_ty: Type = .{ .refinement = .{ .name = "NonZeroAddress", .base_type = &address_ty, .args = marker_only_args[0..] } };
     const ref5_args = [_]formal.RefinementArg{ .Type, .{ .Integer = .{ .text = "5" } } };
@@ -227,6 +231,12 @@ pub fn main(init: std.process.Init) !void {
         .{ .label = "inrange_wider_rejected", .lhs_name = "InRange<u256,10,20>", .rhs_name = "InRange<u256,5,25>", .lhs = ir_10_20, .rhs = ir_5_25 },
         .{ .label = "inrange_equal", .lhs_name = "InRange<u256,10,20>", .rhs_name = "InRange<u256,10,20>", .lhs = ir_10_20, .rhs = ir_10_20 },
         .{ .label = "nonzero_self", .lhs_name = "NonZero<u256>", .rhs_name = "NonZero<u256>", .lhs = nonzero_ty, .rhs = nonzero_ty },
+        .{ .label = "signed_nonzero_not_min_one", .lhs_name = "MinValue<i8,1>", .rhs_name = "NonZero<i8>", .lhs = min_one_i8, .rhs = nonzero_i8 },
+        .{ .label = "signed_min_one_nonzero", .lhs_name = "NonZero<i8>", .rhs_name = "MinValue<i8,1>", .lhs = nonzero_i8, .rhs = min_one_i8 },
+        .{ .label = "signed_max_minus_one_nonzero", .lhs_name = "NonZero<i8>", .rhs_name = "MaxValue<i8,-1>", .lhs = nonzero_i8, .rhs = max_minus_one_i8 },
+        .{ .label = "signed_nonzero_not_max_minus_one", .lhs_name = "MaxValue<i8,-1>", .rhs_name = "NonZero<i8>", .lhs = max_minus_one_i8, .rhs = nonzero_i8 },
+        .{ .label = "unsigned_nonzero_min_one", .lhs_name = "MinValue<u256,1>", .rhs_name = "NonZero<u256>", .lhs = min_one, .rhs = nonzero_ty },
+        .{ .label = "unsigned_min_one_nonzero", .lhs_name = "NonZero<u256>", .rhs_name = "MinValue<u256,1>", .lhs = nonzero_ty, .rhs = min_one },
         .{ .label = "basispoints_self", .lhs_name = "BasisPoints<u256>", .rhs_name = "BasisPoints<u256>", .lhs = basispoints_ty, .rhs = basispoints_ty },
         .{ .label = "nonzeroaddress_self", .lhs_name = "NonZeroAddress<address>", .rhs_name = "NonZeroAddress<address>", .lhs = nza_ty, .rhs = nza_ty },
         .{ .label = "exact_equal", .lhs_name = "Exact<u256,5>", .rhs_name = "Exact<u256,5>", .lhs = exact_5, .rhs = exact_5 },

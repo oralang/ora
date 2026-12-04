@@ -932,25 +932,25 @@ fn clearPtrSlot(allocator: std.mem.Allocator, comptime T: type, slot: *?*T) void
 
 fn typeCheckCacheKey(key: sema.TypeCheckKey) u64 {
     return switch (key) {
-        .item => |item_id| (@as(u64, 0) << 32) | @intFromEnum(item_id),
-        .body => |body_id| (@as(u64, 1) << 32) | @intFromEnum(body_id),
+        .item => |item_id| (@as(u64, 0) << 32) | @backingInt(item_id),
+        .body => |body_id| (@as(u64, 1) << 32) | @backingInt(body_id),
     };
 }
 
 fn verificationCacheKey(key: sema.VerificationFactsKey) u64 {
     return switch (key) {
-        .item => |item_id| (@as(u64, 0) << 32) | @intFromEnum(item_id),
-        .body => |body_id| (@as(u64, 1) << 32) | @intFromEnum(body_id),
+        .item => |item_id| (@as(u64, 0) << 32) | @backingInt(item_id),
+        .body => |body_id| (@as(u64, 1) << 32) | @backingInt(body_id),
         .trait_method => |owner| blk: {
-            const trait_index: u64 = @intFromEnum(owner.trait_item);
+            const trait_index: u64 = @backingInt(owner.trait_item);
             const method_index: u64 = @intCast(owner.method_index);
             std.debug.assert(trait_index <= 0x7fff_ffff);
             std.debug.assert(method_index <= 0x7fff_ffff);
             break :blk (@as(u64, 2) << 62) | (trait_index << 31) | method_index;
         },
         .statement => |owner| blk: {
-            const item_index: u64 = @intFromEnum(owner.item);
-            const stmt_index: u64 = @intFromEnum(owner.stmt);
+            const item_index: u64 = @backingInt(owner.item);
+            const stmt_index: u64 = @backingInt(owner.stmt);
             std.debug.assert(item_index <= 0x7fff_ffff);
             std.debug.assert(stmt_index <= 0x7fff_ffff);
             break :blk (@as(u64, 3) << 62) | (item_index << 31) | stmt_index;

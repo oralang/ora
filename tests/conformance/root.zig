@@ -112,10 +112,12 @@ test "falsification corpus executes with checks removed and checks kept" {
     const stems = [_][]const u8{
         "falsification_arith",
         "falsification_error_union_ok",
-        "falsification_loop_invariant",
         "falsification_map_effect",
         "falsification_map_frame",
         "falsification_storage_branch",
+    };
+    const expected_refusals = [_]struct { stem: []const u8, reason: runner.VerifiedRejectionReason }{
+        .{ .stem = "falsification_loop_invariant", .reason = .storage_counter_loop_projection_unavailable },
     };
 
     const allocator = testing.allocator;
@@ -134,6 +136,18 @@ test "falsification corpus executes with checks removed and checks kept" {
             return err;
         };
     }
+    for (expected_refusals) |entry| {
+        const source_path = try std.fmt.allocPrint(allocator, "{s}/{s}.ora", .{ types.CONFORMANCE_DIR_REL, entry.stem });
+        defer allocator.free(source_path);
+        try runner.expectVerifiedRefusal(allocator, source_path, entry.reason);
+    }
+    // A successfully verified build must trip the refusal assertion. When
+    // the storage-loop capability lands, move its stem back to `stems`.
+    try testing.expectError(error.ExpectedVerifiedRefusal, runner.expectVerifiedRefusal(
+        allocator,
+        types.CONFORMANCE_DIR_REL ++ "/counter.ora",
+        .storage_counter_loop_projection_unavailable,
+    ));
 }
 
 fn runFalsificationHarnessSmoke(
@@ -531,17 +545,54 @@ test "conformance slot expressions compute domain-separated computed-storage slo
 }
 
 test "conformance static return comparison requires canonical narrow signed words" {
-    var zero_extended: [32]u8 = [_]u8{0} ** 32;
+    var zero_extended: [32]u8 = @splat(0);
     zero_extended[30] = 0xff;
     zero_extended[31] = 0xf9;
     try testing.expectError(error.NonCanonicalAbiReturn, abi.expectStaticReturn("int16", .{ .literal = "-7" }, &zero_extended));
 
-    var sign_extended: [32]u8 = [_]u8{0xff} ** 32;
+    var sign_extended: [32]u8 = @splat(0xff);
     sign_extended[30] = 0xff;
     sign_extended[31] = 0xf9;
     try abi.expectStaticReturn("int16", .{ .literal = "-7" }, &sign_extended);
 
     try testing.expectEqual(@as(i256, -7), abi.decodeSignedWord(&zero_extended, 16));
+}
+
+test "conformance spec parser accepts block context" {
+    var parsed = try spec.parse(testing.allocator, @embedFile("regressions/block_context.spec.toml"));
+    defer parsed.deinit();
+    try testing.expectEqual(@as(u64, 1700000000), parsed.value.block.timestamp);
+    try testing.expectEqual(std.math.maxInt(u64), parsed.value.block.number);
+    try testing.expectEqualDeep(try types.Address.fromHex("0x2000000000000000000000000000000000000000"), parsed.value.block.coinbase);
+}
+
+test "conformance spec parser defaults block context" {
+    var parsed = try spec.parse(testing.allocator, @embedFile("regressions/block_context_default.spec.toml"));
+    defer parsed.deinit();
+    const defaults = @import("ora_evm").deterministicBlockContext();
+    try testing.expectEqual(defaults.block_timestamp, parsed.value.block.timestamp);
+    try testing.expectEqual(defaults.block_number, parsed.value.block.number);
+    try testing.expectEqualDeep(defaults.block_coinbase, parsed.value.block.coinbase);
+}
+
+test "conformance spec parser rejects unknown block keys" {
+    for ([_][]const u8{ "surprise", "chainid", "gaslimit", "basefee" }) |key| {
+        const source = try std.fmt.allocPrint(testing.allocator, "[block]\n{s} = 1\n", .{key});
+        defer testing.allocator.free(source);
+        try testing.expectError(error.UnknownKey, spec.parse(testing.allocator, source));
+    }
+}
+
+test "conformance spec parser rejects duplicate block section" {
+    try testing.expectError(error.DuplicateSection, spec.parse(testing.allocator, "[block]\n[block]\n"));
+}
+
+test "conformance spec parser rejects block values outside u64" {
+    for ([_][]const u8{ "timestamp", "number" }) |key| {
+        const source = try std.fmt.allocPrint(testing.allocator, "[block]\n{s} = 18446744073709551616\n", .{key});
+        defer testing.allocator.free(source);
+        try testing.expectError(error.ValueOutOfRange, spec.parse(testing.allocator, source));
+    }
 }
 
 test "conformance spec parser rejects unknown keys" {

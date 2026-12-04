@@ -1,0 +1,4 @@
+contract C {
+ ghost fn helper(x: u256) -> u256 requires x > 0 requires x == 0 { return x; }
+ pub fn run() -> u256 { return 1; }
+}

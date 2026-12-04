@@ -403,7 +403,7 @@ fn pid(index: usize) PatternId {
 }
 
 fn testEvent(kind: TestEventKind, value: usize) u32 {
-    return (@as(u32, @intFromEnum(kind)) << 24) | @as(u32, @intCast(value));
+    return (@as(u32, @backingInt(kind)) << 24) | @as(u32, @intCast(value));
 }
 
 fn switchPatternTag(pattern: nodes.SwitchPattern) TestSwitchPatternTag {
@@ -419,7 +419,7 @@ fn switchPatternTag(pattern: nodes.SwitchPattern) TestSwitchPatternTag {
 }
 
 fn spEvent(tag: TestSwitchPatternTag) u32 {
-    return testEvent(.switch_pattern, @intFromEnum(tag));
+    return testEvent(.switch_pattern, @backingInt(tag));
 }
 
 fn initTestAstFile(

@@ -27,16 +27,16 @@ pub const Binding = struct {
 /// Symbolic producer namespaces accepted by this adapter. Concrete evaluator
 /// evidence owns a separate namespace and cannot enter through MLIR bindings.
 pub const Namespace = enum(u4) {
-    obligation = @intFromEnum(accounting.EvidenceNamespace.obligation),
-    assumption = @intFromEnum(accounting.EvidenceNamespace.assumption),
-    query = @intFromEnum(accounting.EvidenceNamespace.query),
-    runtime_check = @intFromEnum(accounting.EvidenceNamespace.runtime_check),
-    frame_result = @intFromEnum(accounting.EvidenceNamespace.frame_result),
-    state_effect = @intFromEnum(accounting.EvidenceNamespace.state_effect),
+    obligation = @backingInt(accounting.EvidenceNamespace.obligation),
+    assumption = @backingInt(accounting.EvidenceNamespace.assumption),
+    query = @backingInt(accounting.EvidenceNamespace.query),
+    runtime_check = @backingInt(accounting.EvidenceNamespace.runtime_check),
+    frame_result = @backingInt(accounting.EvidenceNamespace.frame_result),
+    state_effect = @backingInt(accounting.EvidenceNamespace.state_effect),
 };
 
 pub fn accountingEvidenceId(namespace: Namespace, producer_id: obligation.Id) !accounting.EvidenceId {
-    const shared_namespace: accounting.EvidenceNamespace = @enumFromInt(@intFromEnum(namespace));
+    const shared_namespace: accounting.EvidenceNamespace = @fromBackingInt(@intCast(@backingInt(namespace)));
     return accounting.namespacedEvidenceId(shared_namespace, producer_id);
 }
 

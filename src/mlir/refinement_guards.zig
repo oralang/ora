@@ -10,17 +10,20 @@ const std = @import("std");
 const c = @import("mlir_c_api").c;
 const h = @import("mlir_helpers");
 
+pub const CleanupError = error{ RefinementGuardReplacementFailed, AssertionReplacementFailed };
+
 pub fn cleanupRefinementGuards(
     allocator: std.mem.Allocator,
     ctx: c.MlirContext,
     module: c.MlirModule,
     proven_guard_ids: *const std.StringHashMap(void),
-) void {
-    cleanupRefinementGuardsWithOptions(allocator, ctx, module, proven_guard_ids, .{});
+) CleanupError!void {
+    try cleanupRefinementGuardsWithOptions(allocator, ctx, module, proven_guard_ids, .{});
 }
 
 pub const CleanupOptions = struct {
     keep_proved_checks: bool = false,
+    assert_builder: @TypeOf(&c.oraCfAssertOpCreate) = &c.oraCfAssertOpCreate,
 };
 
 pub fn cleanupRefinementGuardsWithOptions(
@@ -29,7 +32,7 @@ pub fn cleanupRefinementGuardsWithOptions(
     module: c.MlirModule,
     proven_guard_ids: *const std.StringHashMap(void),
     options: CleanupOptions,
-) void {
+) CleanupError!void {
     const module_op = c.oraModuleGetOperation(module);
     const debug_enabled = if (@import("builtin").link_libc) std.c.getenv("ORA_GUARD_DEBUG") != null else false;
     var seen_guard_ids = std.StringHashMap(void).init(allocator);
@@ -45,7 +48,7 @@ pub fn cleanupRefinementGuardsWithOptions(
     ) catch false;
     const duplicate_guard_ids_ptr: ?*const std.StringHashMap(void) = if (duplicate_guard_ids_available) &duplicate_guard_ids else null;
 
-    walkOperation(ctx, module_op, proven_guard_ids, duplicate_guard_ids_ptr, debug_enabled, options);
+    try walkOperation(ctx, module_op, proven_guard_ids, duplicate_guard_ids_ptr, debug_enabled, options);
 }
 
 pub fn guardIdIsDuplicated(module: c.MlirModule, guard_id: []const u8) bool {
@@ -62,14 +65,14 @@ fn walkOperation(
     duplicate_guard_ids: ?*const std.StringHashMap(void),
     debug_enabled: bool,
     options: CleanupOptions,
-) void {
+) CleanupError!void {
     const num_regions = c.oraOperationGetNumRegions(op);
     var region_index: usize = 0;
     while (region_index < num_regions) : (region_index += 1) {
         const region = c.oraOperationGetRegion(op, region_index);
         var block = c.oraRegionGetFirstBlock(region);
         while (block.ptr != null) {
-            walkBlock(ctx, block, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
+            try walkBlock(ctx, block, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
             block = c.oraBlockGetNextInRegion(block);
         }
     }
@@ -82,16 +85,16 @@ fn walkBlock(
     duplicate_guard_ids: ?*const std.StringHashMap(void),
     debug_enabled: bool,
     options: CleanupOptions,
-) void {
+) CleanupError!void {
     var current = c.oraBlockGetFirstOperation(block);
     while (current.ptr != null) {
         const next = c.oraOperationGetNextInBlock(current);
         if (isRefinementGuard(current)) {
-            _ = handleRefinementGuard(ctx, block, current, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
+            _ = try handleRefinementGuard(ctx, block, current, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
         } else if (isVerificationOp(current)) {
-            handleVerificationOp(ctx, block, current, proven_guard_ids, debug_enabled, options);
+            try handleVerificationOp(ctx, block, current, proven_guard_ids, debug_enabled, options);
         } else {
-            walkOperation(ctx, current, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
+            try walkOperation(ctx, current, proven_guard_ids, duplicate_guard_ids, debug_enabled, options);
         }
         current = next;
     }
@@ -125,7 +128,7 @@ fn handleRefinementGuard(
     duplicate_guard_ids: ?*const std.StringHashMap(void),
     debug_enabled: bool,
     options: CleanupOptions,
-) bool {
+) CleanupError!bool {
     const guard_id_attr = c.oraOperationGetAttributeByName(op, h.strRef("ora.guard_id"));
     const guard_id = getStringAttr(guard_id_attr);
 
@@ -148,7 +151,7 @@ fn handleRefinementGuard(
     const selector = getStringAttr(selector_attr);
     const loc = c.oraOperationGetLocation(op);
 
-    const assert_op = c.oraCfAssertOpCreate(ctx, loc, condition, h.strRef(message));
+    const assert_op = options.assert_builder(ctx, loc, condition, h.strRef(message));
     if (assert_op.ptr != null) {
         c.oraOperationSetAttributeByName(assert_op, h.strRef("ora.verification_type"), h.stringAttr(ctx, "guard"));
         c.oraOperationSetAttributeByName(assert_op, h.strRef("ora.verification_context"), h.stringAttr(ctx, "refinement_guard"));
@@ -159,7 +162,7 @@ fn handleRefinementGuard(
             c.oraOperationSetAttributeByName(assert_op, h.strRef("ora.guard_id"), h.stringAttr(ctx, id));
         }
         h.insertOpBefore(block, assert_op, op);
-    }
+    } else return error.RefinementGuardReplacementFailed;
     if (debug_enabled) {
         if (guard_id) |id| {
             std.debug.print("[guard-cleanup] kept {s}\n", .{id});
@@ -264,7 +267,7 @@ fn handleVerificationOp(
     proven_guard_ids: *const std.StringHashMap(void),
     debug_enabled: bool,
     options: CleanupOptions,
-) void {
+) CleanupError!void {
     const name = c.oraOperationGetName(op);
     if (name.data == null or name.length == 0) return;
     const op_name = name.data[0..name.length];
@@ -289,7 +292,7 @@ fn handleVerificationOp(
             const selector_attr = c.oraOperationGetAttributeByName(op, h.strRef("ora.assert_selector"));
             const selector = getStringAttr(selector_attr);
             const loc = c.oraOperationGetLocation(op);
-            const assert_op = c.oraCfAssertOpCreate(ctx, loc, condition, h.strRef(message));
+            const assert_op = options.assert_builder(ctx, loc, condition, h.strRef(message));
             if (assert_op.ptr != null) {
                 if (context) |ctx_str| {
                     c.oraOperationSetAttributeByName(assert_op, h.strRef("ora.verification_context"), h.stringAttr(ctx, ctx_str));
@@ -303,7 +306,7 @@ fn handleVerificationOp(
                     c.oraOperationSetAttributeByName(assert_op, h.strRef("ora.assert_selector"), h.stringAttr(ctx, selector_text));
                 }
                 h.insertOpBefore(block, assert_op, op);
-            }
+            } else return error.AssertionReplacementFailed;
         }
         if (debug_enabled) {
             std.debug.print("[verification-cleanup] removed assert ({s})\n", .{context orelse "unknown"});

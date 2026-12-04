@@ -1,0 +1,5 @@
+contract C {
+ fn callee() -> u256 requires true ensures result == 1 { return 1; }
+ fn inactive() -> u256 { return callee(); }
+ pub fn run() -> u256 { return 1; }
+}

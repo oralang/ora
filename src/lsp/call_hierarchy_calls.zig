@@ -40,7 +40,7 @@ pub fn appendIncomingMatches(
         try calls.append(arena, .{
             .from = .{
                 .name = sym.name,
-                .kind = @enumFromInt(semantic_index.toLspKind(sym.kind)),
+                .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(sym.kind))),
                 .uri = uri,
                 .range = try range_converter.byteRangeToLsp(uri, sym.range),
                 .selectionRange = try range_converter.byteRangeToLsp(uri, sym.selection_range),
@@ -112,7 +112,7 @@ pub fn appendIncomingImportedMatches(
         try calls.append(arena, .{
             .from = .{
                 .name = sym.name,
-                .kind = @enumFromInt(semantic_index.toLspKind(sym.kind)),
+                .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(sym.kind))),
                 .uri = uri,
                 .range = try range_converter.byteRangeToLsp(uri, sym.range),
                 .selectionRange = try range_converter.byteRangeToLsp(uri, sym.selection_range),
@@ -177,7 +177,7 @@ pub fn outgoingCallsWithResolver(
         calls.appendAssumeCapacity(.{
             .to = .{
                 .name = resolved.symbol.name,
-                .kind = @enumFromInt(semantic_index.toLspKind(resolved.symbol.kind)),
+                .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(resolved.symbol.kind))),
                 .uri = resolved.uri,
                 .range = try range_converter.byteRangeToLsp(resolved.uri, resolved.symbol.range),
                 .selectionRange = try range_converter.byteRangeToLsp(resolved.uri, resolved.symbol.selection_range),

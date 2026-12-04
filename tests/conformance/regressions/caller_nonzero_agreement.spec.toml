@@ -1,0 +1,47 @@
+[deploy]
+source = "ora-example/smt/soundness/caller_nonzero_agreement.ora"
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+args = []
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "caller()"
+args = []
+returns = { address = "0x1000000000000000000000000000000000000000" }
+
+[[call]]
+caller = "0x2000000000000000000000000000000000000000"
+value = 0
+fn = "caller()"
+args = []
+returns = { address = "0x2000000000000000000000000000000000000000" }
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "callerIsNonZero()"
+args = []
+returns = { bool = true }
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "record(uint256)"
+args = ["7"]
+succeeds = {}
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "recorded()"
+args = []
+returns = { u256 = "7" }
+
+[[call]]
+caller = "0x1000000000000000000000000000000000000000"
+value = 0
+fn = "record(uint256)"
+args = ["101"]
+reverts = { any = true }

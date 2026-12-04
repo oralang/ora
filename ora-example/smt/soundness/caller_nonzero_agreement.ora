@@ -1,0 +1,19 @@
+comptime const std = @import("std");
+
+contract CallerNonZeroAgreement {
+    storage var last: MaxValue<u256, 100>;
+
+    // Z3: provable only through the declared premise msg.sender != ZERO_ADDRESS.
+    pub fn caller() -> NonZeroAddress
+    { return std.msg.sender(); }
+
+    pub fn callerIsNonZero() -> bool
+    { return std.msg.sender() != std.constants.ZERO_ADDRESS; }
+
+    // Lean: lifecycle witness route, same shape as the Package A lifecycle test.
+    pub fn record(x: MaxValue<u256, 100>)
+        requires std.msg.sender() != std.constants.ZERO_ADDRESS
+    { last = x; }
+
+    pub fn recorded() -> MaxValue<u256, 100> { return last; }
+}

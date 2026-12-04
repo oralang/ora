@@ -82,7 +82,9 @@ assert_before_close "root storage write" "$root_guard_line" "$sstore_line" 3
 
 indexed_memref_guard_line="$(nth_line_of "$hir" "maybeEmitGuardedIndexedStorageWrite(self, root_name, key_value, index.range)" 1)"
 memref_store_line="$(line_of "$hir" "const op = mlir.oraMemrefStoreOpCreate(")"
-assert_before_close "indexed memref storage write" "$indexed_memref_guard_line" "$memref_store_line" 5
+# Fixed-array and conditional dynamic bounds checks (including their explanatory
+# comment) follow the index conversion, placing the store 11 lines after its guard.
+assert_before_close "indexed memref storage write" "$indexed_memref_guard_line" "$memref_store_line" 11
 
 indexed_map_guard_line="$(nth_line_of "$hir" "maybeEmitGuardedIndexedStorageWrite(self, root_name, key_value, index.range)" 2)"
 map_store_call_line="$(line_of "$hir" "try @This().appendMapStore(self,")"

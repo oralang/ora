@@ -464,7 +464,6 @@ test "declared ora.evm environment ops encode as stable env symbols" {
         .{ .op_name = "ora.evm.caller", .symbol = "env_evm_caller", .address = true },
         .{ .op_name = "ora.evm.gasprice", .symbol = "env_evm_gasprice" },
         .{ .op_name = "ora.evm.callvalue", .symbol = "env_evm_callvalue" },
-        .{ .op_name = "ora.evm.gas", .symbol = "env_evm_gas" },
         .{ .op_name = "ora.evm.timestamp", .symbol = "env_evm_timestamp" },
         .{ .op_name = "ora.evm.number", .symbol = "env_evm_number" },
         .{ .op_name = "ora.evm.coinbase", .symbol = "env_evm_coinbase", .address = true },
@@ -488,6 +487,36 @@ test "declared ora.evm environment ops encode as stable env symbols" {
         try testing.expect(std.mem.indexOf(u8, encoded_text, case.symbol) != null);
     }
 
+    try testing.expect(!encoder.isDegraded());
+}
+
+test "ora.evm.gas observations can differ while one SSA result stays stable" {
+    var z3_ctx = try Context.init(testing.allocator);
+    defer z3_ctx.deinit();
+    var encoder = Encoder.init(&z3_ctx, testing.allocator);
+    defer encoder.deinit();
+    const mlir_ctx = mlir.oraContextCreate();
+    defer mlir.oraContextDestroy(mlir_ctx);
+    loadAllDialects(mlir_ctx);
+    _ = mlir.oraDialectRegister(mlir_ctx);
+    const loc = mlir.oraLocationUnknownGet(mlir_ctx);
+    const ty = mlir.oraIntegerTypeCreate(mlir_ctx, 256);
+    const first_op = mlir.oraEvmOpCreate(mlir_ctx, loc, stringRef("ora.evm.gas"), null, 0, ty);
+    defer mlir.mlirOperationDestroy(first_op);
+    const second_op = mlir.oraEvmOpCreate(mlir_ctx, loc, stringRef("ora.evm.gas"), null, 0, ty);
+    defer mlir.mlirOperationDestroy(second_op);
+    const first_value = mlir.oraOperationGetResult(first_op, 0);
+    const first = try encoder.encodeValue(first_value);
+    const second = try encoder.encodeValue(mlir.oraOperationGetResult(second_op, 0));
+    var solver = try Solver.init(&z3_ctx, testing.allocator);
+    defer solver.deinit();
+    solver.assert(z3.Z3_mk_not(z3_ctx.ctx, z3.Z3_mk_eq(z3_ctx.ctx, first, second)));
+    // A legal source parameter name must not alias a generated observation.
+    const parameter = try encoder.mkVariable("env_evm_gas_0", z3.Z3_get_sort(z3_ctx.ctx, first));
+    solver.assert(z3.Z3_mk_not(z3_ctx.ctx, z3.Z3_mk_eq(z3_ctx.ctx, first, parameter)));
+    try testing.expectEqual(@as(z3.Z3_lbool, z3.Z3_L_TRUE), solver.check());
+    try expectAstEquivalent(&z3_ctx, first, try encoder.encodeValue(first_value));
+    try expectAstEquivalent(&z3_ctx, first, try encoder.encodeOperation(first_op));
     try testing.expect(!encoder.isDegraded());
 }
 

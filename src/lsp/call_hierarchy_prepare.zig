@@ -30,7 +30,7 @@ pub fn build(
     const result = try arena.alloc(types.CallHierarchyItem, 1);
     result[0] = .{
         .name = symbol.name,
-        .kind = @enumFromInt(semantic_index.toLspKind(symbol.kind)),
+        .kind = @fromBackingInt(@intCast(semantic_index.toLspKind(symbol.kind))),
         .uri = uri,
         .range = range,
         .selectionRange = selection_range,

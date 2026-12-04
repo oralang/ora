@@ -189,6 +189,8 @@ def read_spec(path: Path) -> dict:
             section = "log"
             cur["logs"].append({})
             continue
+        if line.startswith("["):
+            raise Unsupported(f"unsupported spec section for the Anvil lane: {line}")
         key, _, val = line.partition("=")
         key, val = key.strip(), val.strip()
         if section == "deploy":
@@ -841,12 +843,12 @@ def main() -> int:
         return 0
     try:
         spec_path, compiler_args = parse_cli(sys.argv[1:])
+        if not spec_path.is_absolute():
+            spec_path = ROOT / spec_path
+        spec = read_spec(spec_path)
     except Unsupported as err:
         print(f"usage: conformance-anvil-diff.py [--verified [--keep-proved-checks]] <spec.toml>\nerror: {err}", file=sys.stderr)
         return 2
-    if not spec_path.is_absolute():
-        spec_path = ROOT / spec_path
-    spec = read_spec(spec_path)
 
     source = spec["deploy"].get("source", "").strip('"')
     ora_path = ROOT / source if source else spec_path.with_suffix("").with_suffix(".ora")

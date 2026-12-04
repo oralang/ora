@@ -56,9 +56,9 @@ theorem Located.refined_type_subtyping {E A : Ty} {ρ ρ' : Region} {π π' : Pr
 
 /-- Extract the floor inequality `E ≤ A` from a passing `MinValue` refinement
     subtyping condition (both the semantic-equal and the bounds branch give it). -/
-theorem refCond_minValue_le {e a : String} {E A : Int}
+theorem refCond_minValue_le {base : Ty} {e a : String} {E A : Int}
     (he : parseInt? e = some E) (ha : parseInt? a = some A)
-    (h : refCond "MinValue" [.integer e] "MinValue" [.integer a] = true) : E ≤ A := by
+    (h : refCond base "MinValue" [.integer e] "MinValue" [.integer a] = true) : E ≤ A := by
   unfold refCond at h
   rw [show isNZA "MinValue" = false from by decide] at h
   simp only [Bool.false_eq_true, if_false] at h
@@ -74,7 +74,11 @@ theorem refCond_minValue_le {e a : String} {E A : Int}
     have hEA : E = A := Option.some.inj ha
     omega
   · -- bounds branch
-    simp only [refBounds,
+    have hn : nonIntervalNonZero base "MinValue" = false := by
+      unfold nonIntervalNonZero
+      rw [show RefinementName.ofString? "MinValue" = some .minValue from by decide]
+      rfl
+    simp only [hn, Bool.false_eq_true, if_false, refBounds,
       show RefinementName.ofString? "MinValue" = some .minValue from by decide,
       intArgs, he, ha, Option.map, boundOk, if_true, Bool.and_true, decide_eq_true_eq] at h
     exact h

@@ -60,11 +60,12 @@ pub fn bounds(refinement: semantic.RefinementType) ?Bounds {
             .min_text = "0",
             .max_text = "10000",
         },
-        // Current numeric comptime validation models NonZero integer literals as
-        // unsigned values, so "not zero" is represented as the lower bound 1.
-        .non_zero => .{
-            .base_type = refinement.base_type.*,
-            .min_text = "1",
+        .non_zero => blk: {
+            // Only unsigned integer domains make x != 0 equivalent to x >= 1.
+            var base = refinement.base_type.*;
+            while (base == .refinement) base = base.refinement.base_type.*;
+            if (base != .integer or base.integer.signed) break :blk null;
+            break :blk .{ .base_type = refinement.base_type.*, .min_text = "1" };
         },
         .exact => null,
         .scaled => null,
@@ -204,4 +205,15 @@ test "refinement semantics own runtime guard explanations" {
     const unknown_has_explanation = try writeGuardViolationExplanation(buffer.writer(std.testing.allocator), "UnknownRefinement", "value");
     try std.testing.expect(!unknown_has_explanation);
     try std.testing.expectEqual(@as(usize, 0), buffer.items.len);
+}
+
+test "NonZero exposes min one only for unsigned integer bases" {
+    const signed: semantic.Type = .{ .integer = .{ .bits = 8, .signed = true, .spelling = "i8" } };
+    const unsigned: semantic.Type = .{ .integer = .{ .bits = 8, .signed = false, .spelling = "u8" } };
+    const address: semantic.Type = .{ .address = {} };
+    for ([_]*const semantic.Type{ &signed, &address }) |base| {
+        try std.testing.expect(bounds(.{ .name = "NonZero", .base_type = base, .args = &.{} }) == null);
+    }
+    const info = bounds(.{ .name = "NonZero", .base_type = &unsigned, .args = &.{} }) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("1", info.min_text.?);
 }

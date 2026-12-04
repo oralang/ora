@@ -96,14 +96,28 @@ theorem refArgsEq_eq : (a b : List RefinementArg) → refArgsEq a b = true → a
   | [], _ :: _, h => by simp [refArgsEq] at h
   | _ :: _, [], h => by simp [refArgsEq] at h
 
-theorem refBounds_nza {ne : Name} {aa : List RefinementArg} (h : isNZA ne = true) :
-    refBounds ne aa = none := by
+theorem refBounds_nza {base : Ty} {ne : Name} {aa : List RefinementArg} (h : isNZA ne = true) :
+    refBounds base ne aa = none := by
   simp only [isNZA, beq_iff_eq] at h
   simp only [refBounds, h]
 
-theorem refCond_trans {ne1 ne2 ne3 : Name} {ae1 ae2 ae3 : List RefinementArg}
-    (h1 : refCond ne1 ae1 ne2 ae2 = true) (h2 : refCond ne2 ae2 ne3 ae3 = true) :
-    refCond ne1 ae1 ne3 ae3 = true := by
+theorem refBounds_nonIntervalNonZero {base : Ty} {n : Name} {args : List RefinementArg}
+    (h : nonIntervalNonZero base n = true) : refBounds base n args = none := by
+  simp only [nonIntervalNonZero, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true] at h
+  have hu : unsignedRefinementBase base = false := by
+    cases hb : unsignedRefinementBase base <;> simp_all
+  simp [refBounds, h.1, hu]
+
+theorem zeroOutside_mono {lo hi lo' hi' : Option Int}
+    (hz : zeroOutside lo hi = true)
+    (hl : boundOk lo lo' true = true) (hh : boundOk hi hi' false = true) :
+    zeroOutside lo' hi' = true := by
+  cases lo <;> cases hi <;> cases lo' <;> cases hi' <;>
+    simp_all [zeroOutside, Option.any, boundOk] <;> omega
+
+theorem refCond_trans {base : Ty} {ne1 ne2 ne3 : Name} {ae1 ae2 ae3 : List RefinementArg}
+    (h1 : refCond base ne1 ae1 ne2 ae2 = true) (h2 : refCond base ne2 ae2 ne3 ae3 = true) :
+    refCond base ne1 ae1 ne3 ae3 = true := by
   unfold refCond at h1 h2 ⊢
   by_cases hz1 : isNZA ne1 = true
   · rw [if_pos hz1] at h1 ⊢; rw [if_pos h1] at h2; exact h2
@@ -117,27 +131,48 @@ theorem refCond_trans {ne1 ne2 ne3 : Name} {ae1 ae2 ae3 : List RefinementArg}
       · rw [if_pos hs13]
       · rw [if_neg hs13]
         by_cases hz2 : isNZA ne2 = true
-        · rw [refBounds_nza hz2] at h1; cases refBounds ne1 ae1 <;> simp_all
+        · rw [refBounds_nza hz2] at h1; cases refBounds base ne1 ae1 <;> simp_all
         · rw [if_neg hz2] at h2
           by_cases hs2 : (ne2 == ne3 && refArgsEq ae2 ae3) = true
           · rw [Bool.and_eq_true] at hs2; obtain ⟨hn2, ha2⟩ := hs2
             rw [beq_iff_eq] at hn2; subst hn2; have hae2 := refArgsEq_eq _ _ ha2; subst hae2
             exact h1
           · rw [if_neg hs2] at h2
-            cases hr1 : refBounds ne1 ae1 with
-            | none => rw [hr1] at h1; simp at h1
-            | some b1 => cases hr2 : refBounds ne2 ae2 with
-                | none => rw [hr1, hr2] at h1; simp at h1
-                | some b2 => cases hr3 : refBounds ne3 ae3 with
-                    | none => rw [hr2, hr3] at h2; simp at h2
+            by_cases hn2 : nonIntervalNonZero base ne2 = true
+            · have hn := refBounds_nonIntervalNonZero (args := ae2) hn2
+              rw [hn] at h1
+              split at h1
+              · contradiction
+              · cases hr : refBounds base ne1 ae1 <;> simp [hr] at h1
+            · rw [if_neg hn2] at h2
+              by_cases hn1 : nonIntervalNonZero base ne1 = true
+              · rw [if_pos hn1] at h1 ⊢
+                cases hr2 : refBounds base ne2 ae2 with
+                | none => simp [hr2] at h1
+                | some b2 => cases hr3 : refBounds base ne3 ae3 with
+                    | none => simp [hr2, hr3] at h2
                     | some b3 =>
-                        obtain ⟨e1, m1⟩ := b1
-                        obtain ⟨e2, m2⟩ := b2
-                        obtain ⟨e3, m3⟩ := b3
-                        simp only [hr1, hr2, Bool.and_eq_true] at h1
+                        obtain ⟨lo2, hi2⟩ := b2
+                        obtain ⟨lo3, hi3⟩ := b3
+                        simp only [hr2] at h1
                         simp only [hr2, hr3, Bool.and_eq_true] at h2
-                        simp only [hr1, hr3, Bool.and_eq_true]
-                        exact ⟨boundOk_trans h1.1 h2.1, boundOk_trans h1.2 h2.2⟩
+                        simp only [hr3]
+                        exact zeroOutside_mono h1 h2.1 h2.2
+              · rw [if_neg hn1] at h1 ⊢
+                cases hr1 : refBounds base ne1 ae1 with
+                | none => rw [hr1] at h1; simp at h1
+                | some b1 => cases hr2 : refBounds base ne2 ae2 with
+                    | none => rw [hr1, hr2] at h1; simp at h1
+                    | some b2 => cases hr3 : refBounds base ne3 ae3 with
+                        | none => rw [hr2, hr3] at h2; simp at h2
+                        | some b3 =>
+                            obtain ⟨e1, m1⟩ := b1
+                            obtain ⟨e2, m2⟩ := b2
+                            obtain ⟨e3, m3⟩ := b3
+                            simp only [hr1, hr2, Bool.and_eq_true] at h1
+                            simp only [hr2, hr3, Bool.and_eq_true] at h2
+                            simp only [hr1, hr3, Bool.and_eq_true]
+                            exact ⟨boundOk_trans h1.1 h2.1, boundOk_trans h1.2 h2.2⟩
 
 theorem Ty.beq_trans {a b c : Ty} (h1 : Ty.beq a b = true) (h2 : Ty.beq b c = true) :
     Ty.beq a c = true := by rw [Ty.beq_iff_eq] at h1 h2 ⊢; exact h1.trans h2
@@ -251,12 +286,16 @@ theorem Ty.assignable_trans (a : Ty) :
           | exact Bool.noConfusion h2)
   | refinement n be ae _ =>
       intro c d h1 h2
-      cases c <;> first
-      | exact Bool.noConfusion h1
-      | (cases d <;> first
-          | (simp only [asg_refine, Bool.and_eq_true] at h1 h2 ⊢;
-             exact ⟨Ty.beq_trans h1.1 h2.1, refCond_trans h1.2 h2.2⟩)
-          | exact Bool.noConfusion h2)
+      cases c with
+      | refinement n2 b2 a2 =>
+          cases d with
+          | refinement n3 b3 a3 =>
+              simp only [asg_refine, Bool.and_eq_true] at h1 h2 ⊢
+              have hb : be = b2 := (Ty.beq_iff_eq _ _).1 h1.1
+              subst b2
+              exact ⟨Ty.beq_trans h1.1 h2.1, refCond_trans h1.2 h2.2⟩
+          | _ => exact Bool.noConfusion h2
+      | _ => exact Bool.noConfusion h1
   | function n ps rs _ _ =>
       intro b c h1 h2
       cases b <;> first

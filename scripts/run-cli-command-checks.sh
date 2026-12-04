@@ -128,8 +128,8 @@ build_test_matrix() {
   add_test "emit abi solidity" 0 '"$ORA_BIN" emit --emit=abi:solidity -o "$OUT_DIR/abi" "$ORA_FILE"'
   add_test "emit abi extras" 0 '"$ORA_BIN" emit --emit=abi:extras -o "$OUT_DIR/abi" "$ORA_FILE"'
 
-  add_test "verify basic" 0 '"$ORA_BIN" emit --verify=basic --emit=mlir:ora "$ORA_FILE"'
-  add_test "verify full" 0 '"$ORA_BIN" emit --verify=full --emit=mlir:ora "$ORA_FILE"'
+  add_test "verify basic" 1 '"$ORA_BIN" emit --verify=basic --emit=mlir:ora,smt-report "$ORA_FILE"'
+  add_test "verify full" 0 '"$ORA_BIN" emit --verify=full --emit=mlir:ora,smt-report "$ORA_FILE"'
   add_test "no verify" 0 '"$ORA_BIN" emit --no-verify --emit=mlir:ora "$ORA_FILE"'
   add_test "verify stats" 0 '"$ORA_BIN" emit --verify-stats --emit=mlir:ora "$ORA_FILE"'
   add_test "emit smt report" 0 '"$ORA_BIN" emit --emit=smt-report -o "$OUT_DIR/verify" "$ORA_FILE"'

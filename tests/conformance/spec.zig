@@ -13,6 +13,21 @@ pub const ParsedSpec = struct {
     }
 };
 
+const BlockBuilder = struct {
+    timestamp: ?u64 = null,
+    number: ?u64 = null,
+    coinbase: ?types.Address = null,
+
+    fn toSpec(self: BlockBuilder) types.BlockSpec {
+        const defaults = types.BlockSpec{};
+        return .{
+            .timestamp = self.timestamp orelse defaults.timestamp,
+            .number = self.number orelse defaults.number,
+            .coinbase = self.coinbase orelse defaults.coinbase,
+        };
+    }
+};
+
 const DeployBuilder = struct {
     caller: ?types.Address = null,
     value: ?u256 = null,
@@ -132,6 +147,7 @@ const CallBuilder = struct {
 
 const Section = enum {
     none,
+    block,
     deploy,
     contract,
     call,
@@ -140,7 +156,15 @@ const Section = enum {
 };
 
 const KeyPresence = enum { present };
-const single_section_map = std.StaticStringMap(Section).initComptime(.{.{ "deploy", .deploy }});
+const single_section_map = std.StaticStringMap(Section).initComptime(.{
+    .{ "deploy", .deploy },
+    .{ "block", .block },
+});
+const block_key_map = std.StaticStringMap(KeyPresence).initComptime(.{
+    .{ "timestamp", .present },
+    .{ "number", .present },
+    .{ "coinbase", .present },
+});
 const double_section_map = std.StaticStringMap(Section).initComptime(.{
     .{ "contract", .contract },
     .{ "call", .call },
@@ -190,6 +214,8 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8) !ParsedSpec {
 }
 
 fn parseInto(allocator: std.mem.Allocator, source: []const u8) !types.Spec {
+    var block = BlockBuilder{};
+    var block_seen = false;
     var deploy = DeployBuilder{};
     var deploy_seen = false;
     var calls: std.ArrayList(types.CallSpec) = .empty;
@@ -245,11 +271,17 @@ fn parseInto(allocator: std.mem.Allocator, source: []const u8) !types.Spec {
                 if (deploy_seen or current_call != null or calls.items.len != 0) return error.InvalidSectionOrder;
                 deploy_seen = true;
             }
+            if (section == .block) {
+                if (block_seen) return error.DuplicateSection;
+                if (current_call != null or calls.items.len != 0) return error.InvalidSectionOrder;
+                block_seen = true;
+            }
             continue;
         }
 
         const kv = try splitKeyValue(line);
         switch (section) {
+            .block => try parseBuilderKey(BlockBuilder, allocator, &block, kv.key, kv.value),
             .deploy => try parseBuilderKey(DeployBuilder, allocator, &deploy, kv.key, kv.value),
             .contract => {
                 if (current_contract == null) return error.ExpectedSection;
@@ -277,6 +309,7 @@ fn parseInto(allocator: std.mem.Allocator, source: []const u8) !types.Spec {
 
     if (!deploy_seen) return error.MissingRequiredField;
     return .{
+        .block = block.toSpec(),
         .deploy = try deploy.toSpec(),
         .secondary = try contracts.toOwnedSlice(allocator),
         .calls = try calls.toOwnedSlice(allocator),
@@ -295,7 +328,9 @@ fn flushCurrentContract(
 }
 
 fn keyMap(comptime Builder: type) *const std.StaticStringMap(KeyPresence) {
-    return if (Builder == DeployBuilder)
+    return if (Builder == BlockBuilder)
+        &block_key_map
+    else if (Builder == DeployBuilder)
         &deploy_key_map
     else if (Builder == ContractBuilder)
         &contract_key_map
@@ -313,19 +348,19 @@ fn parseBuilderKey(comptime Builder: type, allocator: std.mem.Allocator, builder
     comptime assertBuilderFieldsSupported(Builder);
     if (keyMap(Builder).get(key) == null) return error.UnknownKey;
 
-    inline for (@typeInfo(Builder).@"struct".fields) |field| {
-        if (comptime (std.mem.eql(u8, field.name, "storage") or std.mem.eql(u8, field.name, "logs"))) continue;
-        if (std.mem.eql(u8, key, field.name)) {
-            return assignField(Builder, allocator, builder, field.name, value);
+    inline for (@typeInfo(Builder).@"struct".field_names) |field| {
+        if (comptime (std.mem.eql(u8, field, "storage") or std.mem.eql(u8, field, "logs"))) continue;
+        if (std.mem.eql(u8, key, field)) {
+            return assignField(Builder, allocator, builder, field, value);
         }
     }
     return error.UnknownKey;
 }
 
 fn assertBuilderFieldsSupported(comptime Builder: type) void {
-    inline for (@typeInfo(Builder).@"struct".fields) |field| {
-        if (comptime (std.mem.eql(u8, field.name, "storage") or std.mem.eql(u8, field.name, "logs"))) continue;
-        _ = ParsedField(field.name, field.type);
+    inline for (@typeInfo(Builder).@"struct".field_names) |field| {
+        if (comptime (std.mem.eql(u8, field, "storage") or std.mem.eql(u8, field, "logs"))) continue;
+        _ = ParsedField(field, @FieldType(Builder, field));
     }
 }
 

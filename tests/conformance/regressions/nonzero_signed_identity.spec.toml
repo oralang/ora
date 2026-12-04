@@ -1,0 +1,60 @@
+[deploy]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+args = []
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "identity(int8)"
+args = ["-128"]
+returns = { i8 = "-128" }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "identity(int8)"
+args = ["-1"]
+returns = { i8 = "-1" }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "identity(int8)"
+args = ["0"]
+reverts = {}
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "identity(int8)"
+args = ["1"]
+returns = { i8 = "1" }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "identity(int8)"
+args = ["127"]
+returns = { i8 = "127" }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "unsigned_identity(uint8)"
+args = ["0"]
+reverts = { any = true }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "unsigned_identity(uint8)"
+args = ["1"]
+returns = { u8 = "1" }
+
+[[call]]
+caller = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+value = 0
+fn = "unsigned_identity(uint8)"
+args = ["255"]
+returns = { u8 = "255" }

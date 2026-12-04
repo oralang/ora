@@ -91,4 +91,24 @@ theorem maxValue_of_boundOk {e a x : Int}
   have hae : a ≤ e := by simpa [boundOk] using h
   exact maxValue_subsume hae hx
 
+open Ora.Types in
+/-- Either strict interval endpoint excludes zero, for signed values as well.
+    No lower bound is inferred from NonZero itself. -/
+theorem nonZero_of_zeroOutside {lo hi : Option Int} {x : Int}
+    (h : zeroOutside lo hi = true)
+    (hlo : ∀ n, lo = some n → n ≤ x)
+    (hhi : ∀ n, hi = some n → x ≤ n) : NonZero x := by
+  cases lo <;> cases hi <;> simp_all [zeroOutside, Option.any, NonZero] <;> omega
+
+/-- The unsigned lower-bound encoding needs the nonnegative carrier premise. -/
+theorem unsigned_nonZero_iff_min_one {x : Int} (h : 0 ≤ x) :
+    NonZero x ↔ MinValue 1 x := by
+  constructor <;> intro hx <;> simp only [NonZero, MinValue] at * <;> omega
+
+/-- Signed NonZero cannot be replaced by a lower bound of one. -/
+theorem negative_one_nonZero_not_min_one :
+    NonZero (-1 : Int) ∧ ¬ MinValue 1 (-1 : Int) := by
+  unfold NonZero MinValue
+  decide
+
 end Ora.Refine
