@@ -235,3 +235,12 @@ test "NonZero signed identity executes identically in verified and unchecked bui
     try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
     try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
 }
+
+test "caller nonzero agreement executes in verified and unchecked builds" {
+    const source = "ora-example/smt/soundness/caller_nonzero_agreement.ora";
+    const spec = types.CONFORMANCE_DIR_REL ++ "/regressions/caller_nonzero_agreement.spec.toml";
+    // rewritten: lifecycle retention keeps the ora.requires mirror assert; inventory finding 7. Flip to same_bytecode when that is fixed.
+    try testing.expectEqual(runner.VerifiedBuildClass.rewritten, (try runner.classifyVerifiedBuild(testing.allocator, source, spec)).class);
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
+}

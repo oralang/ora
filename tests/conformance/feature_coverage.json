@@ -1050,6 +1050,14 @@
         "tests/conformance/refinement_conversions.spec.toml",
         "tests/conformance/verified_build.zig#NonZero signed identity executes identically in verified and unchecked builds"
       ]
+    },
+    {
+      "id": "environment.caller_nonzero_agreement",
+      "area": "environment",
+      "behavior": "The declared nonzero-caller premise agrees across Z3, Lean lifecycle proofs, and EVM execution, with retained storage refinement guards",
+      "specs": [
+        "tests/conformance/verified_build.zig#caller nonzero agreement executes in verified and unchecked builds"
+      ]
     }
   ]
 }
