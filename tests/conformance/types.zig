@@ -105,7 +105,15 @@ pub const ContractSpec = struct {
     }
 };
 
+pub const BlockSpec = struct {
+    const defaults = evm_mod.deterministicBlockContext();
+    timestamp: u64 = defaults.block_timestamp,
+    number: u64 = defaults.block_number,
+    coinbase: Address = defaults.block_coinbase,
+};
+
 pub const Spec = struct {
+    block: BlockSpec = .{},
     deploy: DeploySpec,
     /// Secondary contracts (`[[contract]]`), deployed after the primary in
     /// declaration order so earlier ones can be referenced by later args.

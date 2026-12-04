@@ -782,7 +782,11 @@ fn executeSpec(allocator: std.mem.Allocator, spec: types.Spec, contracts: []cons
     try host.setNonce(spec.deploy.caller, 1);
 
     var evm: types.Evm = undefined;
-    try evm.init(allocator, host.hostInterface(), .OSAKA, evm_mod.deterministicBlockContext(), spec.deploy.caller, 0, null);
+    var block_context = evm_mod.deterministicBlockContext();
+    block_context.block_timestamp = spec.block.timestamp;
+    block_context.block_number = spec.block.number;
+    block_context.block_coinbase = spec.block.coinbase;
+    try evm.init(allocator, host.hostInterface(), .OSAKA, block_context, spec.deploy.caller, 0, null);
     defer evm.deinit();
 
     try evm.initTransactionState(null);

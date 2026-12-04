@@ -558,6 +558,43 @@ test "conformance static return comparison requires canonical narrow signed word
     try testing.expectEqual(@as(i256, -7), abi.decodeSignedWord(&zero_extended, 16));
 }
 
+test "conformance spec parser accepts block context" {
+    var parsed = try spec.parse(testing.allocator, @embedFile("regressions/block_context.spec.toml"));
+    defer parsed.deinit();
+    try testing.expectEqual(@as(u64, 1700000000), parsed.value.block.timestamp);
+    try testing.expectEqual(std.math.maxInt(u64), parsed.value.block.number);
+    try testing.expectEqualDeep(try types.Address.fromHex("0x2000000000000000000000000000000000000000"), parsed.value.block.coinbase);
+}
+
+test "conformance spec parser defaults block context" {
+    var parsed = try spec.parse(testing.allocator, @embedFile("regressions/block_context_default.spec.toml"));
+    defer parsed.deinit();
+    const defaults = @import("ora_evm").deterministicBlockContext();
+    try testing.expectEqual(defaults.block_timestamp, parsed.value.block.timestamp);
+    try testing.expectEqual(defaults.block_number, parsed.value.block.number);
+    try testing.expectEqualDeep(defaults.block_coinbase, parsed.value.block.coinbase);
+}
+
+test "conformance spec parser rejects unknown block keys" {
+    for ([_][]const u8{ "surprise", "chainid", "gaslimit", "basefee" }) |key| {
+        const source = try std.fmt.allocPrint(testing.allocator, "[block]\n{s} = 1\n", .{key});
+        defer testing.allocator.free(source);
+        try testing.expectError(error.UnknownKey, spec.parse(testing.allocator, source));
+    }
+}
+
+test "conformance spec parser rejects duplicate block section" {
+    try testing.expectError(error.DuplicateSection, spec.parse(testing.allocator, "[block]\n[block]\n"));
+}
+
+test "conformance spec parser rejects block values outside u64" {
+    for ([_][]const u8{ "timestamp", "number" }) |key| {
+        const source = try std.fmt.allocPrint(testing.allocator, "[block]\n{s} = 18446744073709551616\n", .{key});
+        defer testing.allocator.free(source);
+        try testing.expectError(error.ValueOutOfRange, spec.parse(testing.allocator, source));
+    }
+}
+
 test "conformance spec parser rejects unknown keys" {
     const source =
         \\[deploy]

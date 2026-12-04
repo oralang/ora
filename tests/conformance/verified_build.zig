@@ -244,3 +244,19 @@ test "caller nonzero agreement executes in verified and unchecked builds" {
     try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
     try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
 }
+
+test "block context configured executes in verified and unchecked builds" {
+    const source = types.CONFORMANCE_DIR_REL ++ "/regressions/block_context.ora";
+    const spec = types.CONFORMANCE_DIR_REL ++ "/regressions/block_context.spec.toml";
+    try testing.expectEqual(runner.VerifiedBuildClass.same_bytecode, (try runner.classifyVerifiedBuild(testing.allocator, source, spec)).class);
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
+}
+
+test "block context defaults execute in verified and unchecked builds" {
+    const source = types.CONFORMANCE_DIR_REL ++ "/regressions/block_context.ora";
+    const spec = types.CONFORMANCE_DIR_REL ++ "/regressions/block_context_default.spec.toml";
+    try testing.expectEqual(runner.VerifiedBuildClass.same_bytecode, (try runner.classifyVerifiedBuild(testing.allocator, source, spec)).class);
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{});
+    try runner.runConformanceSpecWithExtraArgs(testing.allocator, source, spec, &.{"--no-verify"});
+}

@@ -1058,6 +1058,15 @@
       "specs": [
         "tests/conformance/verified_build.zig#caller nonzero agreement executes in verified and unchecked builds"
       ]
+    },
+    {
+      "id": "environment.block_context",
+      "area": "environment",
+      "behavior": "Specs set timestamp, u64 block number and coinbase for verified and unchecked EVM execution; absent block context retains deterministic defaults",
+      "specs": [
+        "tests/conformance/verified_build.zig#block context configured executes in verified and unchecked builds",
+        "tests/conformance/verified_build.zig#block context defaults execute in verified and unchecked builds"
+      ]
     }
   ]
 }

@@ -1,0 +1,7 @@
+comptime const std = @import("std");
+
+contract BlockContext {
+    pub fn timestamp() -> u256 { return std.block.timestamp(); }
+    pub fn number() -> u256 { return std.block.number(); }
+    pub fn coinbase() -> address { return std.block.coinbase(); }
+}
